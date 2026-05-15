@@ -1,0 +1,2317 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ImmoTool – Wolfgang Edition</title>
+
+<!--
+===========================================================
+  STYLE-BEREICH
+  - Automatischer Light/Dark Mode (Apple-Style)
+  - Icon-Tabs (blau aktiv)
+  - Foto-Kacheln (60% Abdunklung)
+  - Mobile-optimiertes Layout
+  - Keine Animationen
+===========================================================
+-->
+<style>
+
+/* -------------------------------------------------------
+   GLOBAL: Light/Dark Mode (Apple-Style)
+------------------------------------------------------- */
+:root {
+    --blue: #007AFF;
+    --bg-light: #FFFFFF;
+    --bg-dark: #1C1C1E;
+    --card-light: #F2F2F7;
+    --card-dark: #2C2C2E;
+    --text-light: #000000;
+    --text-dark: #FFFFFF;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg-light);
+    color: var(--text-light);
+}
+
+/* Dark Mode automatisch */
+@media (prefers-color-scheme: dark) {
+    body {
+        background: var(--bg-dark);
+        color: var(--text-dark);
+    }
+}
+
+/* -------------------------------------------------------
+   STARTSCREEN – FOTO-KACHELN (Variante B)
+------------------------------------------------------- */
+#startscreen {
+    padding: 20px;
+}
+
+.kachel {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background-size: cover;
+    background-position: center;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+}
+
+.kachel-overlay {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    padding: 10px;
+    background: rgba(0,0,0,0.6); /* 60% Abdunklung */
+    color: white;
+    font-size: 14px;
+}
+
+/* -------------------------------------------------------
+   ICON-TABS (nur Icons, aktiv blau)
+------------------------------------------------------- */
+#tabs {
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 0;
+    border-bottom: 1px solid #ccc;
+}
+
+.tab {
+    font-size: 24px;
+    padding: 10px;
+    cursor: pointer;
+    color: gray;
+}
+
+.tab.active {
+    color: var(--blue);
+    font-weight: bold;
+}
+
+/* -------------------------------------------------------
+   BEREICHE (Stammdaten, Bierdeckel, ...)
+------------------------------------------------------- */
+.section {
+    display: none;
+    padding: 20px;
+}
+
+.section.active {
+    display: block;
+}
+
+/* Inputs */
+input, textarea, select {
+    width: 100%;
+    padding: 10px;
+    margin-top: 8px;
+    margin-bottom: 16px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 16px;
+}
+
+/* Buttons */
+button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 10px;
+    background: var(--blue);
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.check-card {
+    background: rgba(127,127,127,0.08);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.risk-box {
+    font-weight: 700;
+    padding: 12px;
+    border-radius: 10px;
+}
+
+/* Ergebnis: Export-Zusammenfassung (reiner Text, Zeilenumbrüche erhalten) */
+#e_output .export-ergebnis-pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+    margin: 0;
+    padding: 12px;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.45;
+    background: var(--card-light);
+    border-radius: 10px;
+    border: 1px solid #ccc;
+}
+
+@media (prefers-color-scheme: dark) {
+    #e_output .export-ergebnis-pre {
+        background: var(--card-dark);
+        border-color: #444;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<!--
+===========================================================
+  STARTSCREEN
+===========================================================
+-->
+<div id="startscreen">
+
+    <h2>Deine Objekte</h2>
+
+    <button type="button" onclick="ordnerWaehlen()">iCloud-Ordner auswählen</button>
+    <button type="button" onclick="neuesObjekt()">Neues Objekt anlegen</button>
+    <button type="button" onclick="alleLoeschen()">Alle löschen</button>
+    <div id="ordnerStatus" style="margin-top:10px; font-size:13px; color:#666;">
+      Ordnerstatus: nicht verbunden
+    </div>
+
+    <div id="kachelContainer"></div>
+
+    <p id="liveServerHinweis" style="display:none;color:#666;font-size:13px;margin-top:16px;max-width:36em;line-height:1.4;">
+      Hinweis für lokales Testen (z. B. Live Server): Wenn Objektdateien als <code>.json</code> im gleichen Ordner liegen, löst jede Speicherung oft ein automatisches Browser‑Neuladen aus. Objekte werden daher als <code>.immo</code> gespeichert (Inhalt weiterhin JSON). Bestehende <code>objekt_*.json</code> werden weiter erkannt und beim nächsten Speichern nach <code>.immo</code> übernommen.
+    </p>
+
+</div>
+<!--
+
+===========================================================
+  OBJEKT-ANSICHT MIT ICON-TABS
+===========================================================
+-->
+<div id="objektView" style="display:none;">
+
+    <!-- Tabs -->
+    <div id="tabs">
+        <div class="tab" onclick="tabWechsel('stammdaten')">🏠</div>
+        <div class="tab" onclick="tabWechsel('bierdeckel')">📐</div>
+        <div class="tab" onclick="tabWechsel('besichtigung')">🔎</div>
+        <div class="tab" onclick="tabWechsel('kosten')">💶</div>
+        <div class="tab" onclick="tabWechsel('steuern')">🧾</div>
+        <div class="tab" onclick="tabWechsel('finanzierung')">📊</div>
+        <div class="tab" onclick="tabWechsel('ergebnis')">✔</div>
+    </div>
+
+    <div id="tabTitle" style="padding:10px; font-weight:bold;">Aktiver Bereich: Stammdaten</div>
+    <div id="saveHint" style="display:none; margin:0 10px 10px; padding:10px; border-radius:8px; background:#fff3cd; color:#7a5a00; border:1px solid #ffe69c; font-size:14px;">
+      Aenderungen nur im Speicher - bitte auf "Objekt speichern" tippen.
+    </div>
+
+    <!-- Stammdaten -->
+    <div id="stammdaten" class="section active">
+        <h3>Stammdaten</h3>
+        <input id="sd_adresse" placeholder="Adresse">
+        <input id="sd_flaeche" placeholder="Wohnfläche (m²)" type="number">
+        <input id="sd_makler" placeholder="Makler / Kontakt">
+	<input id="sd_telefon" placeholder="Telefonnummer">
+	<input id="sd_email" placeholder="E-Mail-Adresse">
+        <textarea id="sd_notizen" placeholder="Notizen"></textarea>
+
+        <label>Foto hochladen:</label>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+          <button type="button" onclick="oeffneFotoAuswahl('stammdatenFoto', 'kamera')">Kamera</button>
+          <button type="button" onclick="oeffneFotoAuswahl('stammdatenFoto', 'datei')">Datei auswählen</button>
+        </div>
+        <input type="file" id="stammdatenFoto_input_cam" accept="image/*" capture="environment" style="display:none" onchange="fotoUpload(event, 'stammdatenFoto')">
+        <input type="file" id="stammdatenFoto_input_file" accept="image/*" style="display:none" onchange="fotoUpload(event, 'stammdatenFoto')">
+        <img id="stammdatenFoto" style="width:100%; margin-top:10px; border-radius:10px;">
+	<h4>Dokumente</h4>
+	<input type="file" id="sd_docs" multiple onchange="dokumentUpload(event)">
+	<div id="sd_docs_list"></div>
+
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+        <button type="button" onclick="zurueck()">Zurück zum Start</button>
+    </div>
+
+    <!-- Bierdeckel -->
+    <div id="bierdeckel" class="section">
+        <h3>Bierdeckelrechnung</h3>
+        <input id="bd_kaufpreis" placeholder="Kaufpreis (€)" type="number" oninput="uebernehmeKaufpreisAusBierdeckel()">
+        <input id="bd_miete" placeholder="Monatsmiete (€)" type="number">
+	<input id="bd_marktmiete" placeholder="Marktmiete pro m² (€)" type="number">
+
+
+        <div id="bd_output"></div>
+
+        <button type="button" onclick="berechneBierdeckel()">Berechnen</button>
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+    <!-- Besichtigung -->
+    <div id="besichtigung" class="section">
+        <h3>Besichtigung</h3>
+        <p>Bewerte alle Räume/Kategorien, ergänze Notizen und Fotos pro Bereich.</p>
+        <div id="b_check_container"></div>
+        <h4>Gesamtbewertung Besichtigung</h4>
+        <div id="b_risk_output" class="risk-box" style="background:#fff3cd; color:#7a5a00;">
+          Bitte Bereiche bewerten.
+        </div>
+        <h4>Geschätzte Reparaturkosten</h4>
+        <div id="b_repair_sum_output" class="risk-box" style="background:#eef5ff; color:#1f4d8a;">
+          Summe Reparaturkosten: 0 €
+        </div>
+
+        <h4>Allgemeine Notizen</h4>
+        <textarea id="b_notizen" placeholder="Gesamteindruck / offene Punkte"></textarea>
+
+        <label>Hauptfoto hochladen:</label>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+          <button type="button" onclick="oeffneFotoAuswahl('b_foto', 'kamera')">Kamera</button>
+          <button type="button" onclick="oeffneFotoAuswahl('b_foto', 'datei')">Datei auswählen</button>
+        </div>
+        <input type="file" id="b_foto_input_cam" accept="image/*" capture="environment" style="display:none" onchange="fotoUpload(event, 'b_foto')">
+        <input type="file" id="b_foto_input_file" accept="image/*" style="display:none" onchange="fotoUpload(event, 'b_foto')">
+        <img id="b_foto" style="width:100%; margin-top:10px; border-radius:10px;">
+
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+    <!-- Kosten -->
+    <div id="kosten" class="section">
+        <h3>Gesamtkosten</h3>
+        <label for="k_kaufpreis">Kaufpreis (€)</label>
+        <input id="k_kaufpreis" placeholder="Kaufpreis (€)" type="number">
+        <label for="k_grunderwerb">Grunderwerbsteuer (%)</label>
+        <input id="k_grunderwerb" placeholder="Grunderwerbsteuer (%)" type="number" step="0.01" oninput="berechneNebenkostenProzent()">
+        <label for="k_notar">Notar (%)</label>
+        <input id="k_notar" placeholder="Notar (%)" type="number" step="0.01" oninput="berechneNebenkostenProzent()">
+        <label for="k_makler">Makler (%)</label>
+        <input id="k_makler" placeholder="Makler (%)" type="number" step="0.01" oninput="berechneNebenkostenProzent()">
+        <label for="k_nebenkosten">Nebenkosten (€)</label>
+        <input id="k_nebenkosten" placeholder="Nebenkosten (€)" type="number" readonly>
+        <label for="k_renovierung">Renovierung / Reparatur (€)</label>
+        <input id="k_renovierung" placeholder="Summe aus Besichtigung" type="number" readonly title="Wird automatisch aus der Summe der Reparaturkosten in der Besichtigung berechnet.">
+        <p style="font-size:0.85em; opacity:0.85; margin:4px 0 0 0;">Entspricht der Summe der Reparaturkosten je Bereich im Reiter Besichtigung.</p>
+
+        <div id="k_output"></div>
+
+        <button type="button" onclick="berechneKosten()">Berechnen</button>
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+    <!-- Steuern -->
+    <div id="steuern" class="section">
+        <h3>Steuern</h3>
+        <p style="margin-bottom:6px;">Kaufpreis aus dem Bereich <b>Bierdeckel</b> (nur Anzeige):</p>
+        <div id="st_kaufpreis_anzeige" class="risk-box" style="background:#f5f5f5; color:#333;">
+            —
+        </div>
+        <label for="st_gebaeude_prozent">Gebäudeanteil am Kaufpreis (%)</label>
+        <input id="st_gebaeude_prozent" type="number" step="0.01" min="0" max="100" placeholder="z. B. 80" oninput="berechneSteuern(); markiereUngespeichert();">
+        <p style="margin:12px 0 6px 0;">Berechneter Gebäudeanteil (€):</p>
+        <div id="st_gebaeude_betrag" class="risk-box" style="background:#eef5ff; color:#1f4d8a;">
+            —
+        </div>
+        <p style="margin:12px 0 6px 0;">Rest am Kaufpreis <small>(100&nbsp;% − Gebäudeanteil; typisch Grundstück u. Ä.)</small>:</p>
+        <div id="st_rest_anzeige" class="risk-box" style="background:#f8f5ef; color:#5c4a28;">
+            —
+        </div>
+        <label for="st_afa_prozent">AfA / Abschreibung (% p.a. auf Gebäudeanteil)</label>
+        <input id="st_afa_prozent" type="number" step="0.01" min="0" placeholder="z. B. 2" oninput="berechneSteuern(); markiereUngespeichert();">
+        <label for="st_steuersatz_prozent">Persönlicher Steuersatz (Grenzsteuersatz, %)</label>
+        <input id="st_steuersatz_prozent" type="number" step="0.01" min="0" max="100" placeholder="z. B. 42" title="Für Cashflow nach Steuern: Abschreibung/Monat × Steuersatz / 100." oninput="berechneSteuern(); markiereUngespeichert();">
+        <div id="st_output" style="margin-top:14px;"></div>
+        <button type="button" onclick="berechneSteuern(); markiereUngespeichert();">Berechnen</button>
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+    <!-- Finanzierung -->
+    <div id="finanzierung" class="section">
+        <h3>Finanzierung</h3>
+        <label for="f_gesamtkosten">Gesamtkosten aus Kosten (€)</label>
+        <input id="f_gesamtkosten" placeholder="Gesamtkosten (€)" type="number" readonly>
+        <button type="button" onclick="uebernehmeGesamtkostenAusKosten()">Gesamtkosten aus Kosten übernehmen</button>
+        <p style="font-size:0.85em; opacity:0.88; margin:6px 0 10px 0;">Fremd- und Eigenkapital in Euro können am <b>Kaufpreis aus dem Bierdeckel</b> als Prozent bezogen werden (nicht an die Gesamtkosten). Eigenkapital-Anteil am Kaufpreis darf über 100&nbsp;% liegen (z.&nbsp;B. bei hohen Nebenkosten).</p>
+        <label for="f_fremd_prozent_kp">Fremdkapital (% vom Kaufpreis Bierdeckel)</label>
+        <input id="f_fremd_prozent_kp" type="number" step="0.01" placeholder="z. B. 80" oninput="kapitalAusFremdProzentKaufpreis()">
+        <label for="f_eigen_prozent_kp">Eigenkapital (% vom Kaufpreis Bierdeckel)</label>
+        <input id="f_eigen_prozent_kp" type="number" step="0.01" placeholder="z. B. 25" oninput="kapitalAusEigenProzentKaufpreis()">
+        <label for="f_eigenkapital">Eigenkapital (€)</label>
+        <input id="f_eigenkapital" placeholder="Eigenkapital (€)" type="number" oninput="berechneKapitalAnteile('eigen')">
+        <label for="f_fremdkapital">Fremdkapital / Darlehen (€)</label>
+        <input id="f_fremdkapital" placeholder="Fremdkapital (€)" type="number" oninput="berechneKapitalAnteile('fremd')">
+        <div id="f_kapital_output"></div>
+        <input id="f_darlehen" placeholder="Darlehensbetrag (€)" type="number">
+        <input id="f_zins" placeholder="Zins (%)" type="number" step="any">
+        <input id="f_tilgung" placeholder="Tilgung (%)" type="number" step="any">
+        <label for="f_rate_bank_angebot">Monatsrate laut Bank (optional, €)</label>
+        <input id="f_rate_bank_angebot" type="number" step="0.01" placeholder="z. B. 670,83" title="Wenn ausgefüllt, wird diese Rate für Cashflow und Break-even genutzt (Angebot exakt übernehmen)." oninput="markiereUngespeichert()">
+        <label for="f_invest">Investitionen / Reparaturen (€)</label>
+        <input id="f_invest" placeholder="Summe aus Besichtigung" type="number" readonly title="Wird aus der Summe der Reparaturkosten in der Besichtigung übernommen.">
+        <p style="font-size:0.85em; opacity:0.85; margin:4px 0 0 0;">Entspricht der in der Besichtigung ermittelten Summe der Reparaturkosten.</p>
+
+
+        <div id="f_output"></div>
+
+	<h4>Cashflow</h4>
+	<p style="font-size:0.85em; opacity:0.88; margin:0 0 8px 0;">Die Monatsrate setzt sich aus <b>Zins</b> und <b>anfänglicher Tilgung</b> (jeweils Jahreswert ÷ 12, bezogen auf den Darlehensbetrag). Reparaturkosten sind typischerweise schon in Darlehen/Gesamtkosten enthalten und werden im Cashflow <b>nicht</b> noch einmal monatlich abgezogen.<br>
+	<b>Hinweis Bankangebot:</b> Viele Institute (z.&nbsp;B. Bausparkassen) weichen um wenige Cent ab wegen <b>monatlich vorschüssiger</b> Zahlung, Rundung auf Cent, Kalendertagen oder <b>effektivem Jahreszins</b>. Trage die exakte Rate aus dem Angebot oben bei „Monatsrate laut Bank“ ein, dann stimmen Cashflow und Break-even mit dem Schreiben überein.<br>
+	<b>Cashflow nach Steuern:</b> <b>Cashflow vor Steuer</b> plus <b>Abschreibung pro Monat</b> aus dem Reiter <b>Steuern</b>, multipliziert mit deinem dort eingetragenen <b>Steuersatz</b> (vereinfachte Steuereinsparung durch AfA). Ohne Steuersatz bleibt „nach Steuern“ gleich „vor Steuern“.</p>
+	<input id="f_miete" placeholder="Kaltmiete pro Monat (€)" type="number">
+	<input id="f_kosten" placeholder="Nicht umlagefähige Kosten pro Monat (€)" type="number">
+
+	<div id="f_cashflow_output"></div>
+
+	<div id="f_kaufpreis_output"></div>
+	<button type="button" onclick="berechneMaxKaufpreis()">Maximalen Kaufpreis berechnen</button>
+	<button type="button" onclick="berechneCashflow()">Cashflow berechnen</button>
+        <button type="button" onclick="berechneFinanzierung()">Berechnen</button>
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+    <!-- Ergebnis -->
+    <div id="ergebnis" class="section">
+        <h3>Ergebnis</h3>
+        <div id="e_output"></div>
+
+        <button type="button" onclick="exportieren()">Exportieren</button>
+        <button type="button" onclick="objektSpeichern()">Objekt speichern</button>
+    </div>
+
+</div>
+
+<!--
+===========================================================
+  SCRIPT-BEREICH
+  - Speicherlogik
+  - Foto-Kompression
+  - Tab-Navigation
+  - Berechnungen
+===========================================================
+-->
+<script>
+/* -------------------------------------------------------
+   GLOBAL
+------------------------------------------------------- */
+let aktuellesObjekt = null;
+let icloudHandle = null;
+/** „immo“ = JSON-Inhalt ohne .json-Endung, damit Live Server u. Ä. nicht bei jedem Speichern neu laden. */
+const OBJEKT_EXT = ".immo";
+/** zuletzt geöffnete Datei: "immo" | "json" (Legacy) — nach Speichern nur noch .immo */
+let aktuellesObjektQuelle = "immo";
+const HANDLE_DB_NAME = "immoToolDB";
+const HANDLE_STORE_NAME = "appState";
+const HANDLE_KEY = "icloudDirectoryHandle";
+const LAST_OBJECT_KEY = "immo_last_object_id";
+const LAST_TAB_KEY = "immo_last_tab_id";
+const K_DEFAULT_GRUNDERWERB_BW = "5.00";
+const K_DEFAULT_NOTAR = "1.50";
+const K_DEFAULT_MAKLER = "3.57";
+const besichtigungChecks = [
+    { key: "wohnzimmer", label: "Wohnzimmer", weight: 10 },
+    { key: "schlafzimmer", label: "Schlafzimmer", weight: 8 },
+    { key: "kueche", label: "Küche", weight: 10 },
+    { key: "bad", label: "Bad", weight: 10 },
+    { key: "flur", label: "Flur", weight: 4 },
+    { key: "keller", label: "Keller", weight: 6 },
+    { key: "fensterTueren", label: "Fenster / Türen", weight: 8 },
+    { key: "heizung", label: "Heizung / Energie", weight: 10 },
+    { key: "elektrik", label: "Elektrik", weight: 10 },
+    { key: "allgemeinzustand", label: "Allgemeinzustand Gebäude", weight: 14 },
+    { key: "aussenanlagen", label: "Außenanlagen / Dach / Fassade", weight: 10 }
+];
+
+function openHandleDb() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(HANDLE_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(HANDLE_STORE_NAME)) {
+                db.createObjectStore(HANDLE_STORE_NAME);
+            }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+async function speichereGemerktenOrdner(handle) {
+    if (!("indexedDB" in window)) return;
+    const db = await openHandleDb();
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+        tx.objectStore(HANDLE_STORE_NAME).put(handle, HANDLE_KEY);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+}
+
+async function ladeGemerktenOrdner() {
+    if (!("indexedDB" in window)) return null;
+    const db = await openHandleDb();
+    const handle = await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readonly");
+        const req = tx.objectStore(HANDLE_STORE_NAME).get(HANDLE_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return handle;
+}
+
+async function initOrdnerVomSpeicher() {
+    try {
+        const gespeicherterHandle = await ladeGemerktenOrdner();
+        if (!gespeicherterHandle) {
+            setzeOrdnerStatus("nicht verbunden", "#666");
+            await ladeStartscreen();
+            return;
+        }
+
+        let perm = await gespeicherterHandle.queryPermission({ mode: "readwrite" });
+        if (perm === "prompt") {
+            perm = await gespeicherterHandle.requestPermission({ mode: "readwrite" });
+        }
+        if (perm === "granted") {
+            icloudHandle = gespeicherterHandle;
+            setzeOrdnerStatus("verbunden", "#2e7d32");
+        } else {
+            setzeOrdnerStatus("nicht verbunden (Berechtigung fehlt)", "#a66a00");
+        }
+    } catch (e) {
+        console.warn("Gespeicherter Ordner konnte nicht wiederhergestellt werden:", e);
+        setzeOrdnerStatus("nicht verbunden", "#666");
+    }
+    await ladeStartscreen();
+
+    if (!icloudHandle) return;
+    const lastObjekt = leseGemerktesObjekt();
+    if (!lastObjekt) return;
+
+    try {
+        await objektOeffnen(lastObjekt);
+        tabWechsel(leseGemerktenTab());
+    } catch (e) {
+        // Falls Objekt nicht mehr existiert, Erinnerung zurücksetzen.
+        loescheGemerktesObjekt();
+        tabWechsel("stammdaten");
+    }
+}
+
+function markiereUngespeichert() {
+    const el = document.getElementById("saveHint");
+    if (el) el.style.display = "block";
+}
+
+function markiereGespeichert() {
+    const el = document.getElementById("saveHint");
+    if (el) el.style.display = "none";
+}
+
+function setzeOrdnerStatus(text, color) {
+    const el = document.getElementById("ordnerStatus");
+    if (!el) return;
+    el.textContent = `Ordnerstatus: ${text}`;
+    if (color) el.style.color = color;
+}
+
+function merkeAktuellesObjekt(id) {
+    if (id) localStorage.setItem(LAST_OBJECT_KEY, id);
+}
+
+function leseGemerktesObjekt() {
+    return localStorage.getItem(LAST_OBJECT_KEY) || "";
+}
+
+function loescheGemerktesObjekt() {
+    localStorage.removeItem(LAST_OBJECT_KEY);
+}
+
+function merkeAktivenTab(id) {
+    if (id) localStorage.setItem(LAST_TAB_KEY, id);
+}
+
+function leseGemerktenTab() {
+    return localStorage.getItem(LAST_TAB_KEY) || "stammdaten";
+}
+
+function setzeKostenStandardwerteWennLeer() {
+    const grunderwerb = document.getElementById("k_grunderwerb");
+    const notar = document.getElementById("k_notar");
+    const makler = document.getElementById("k_makler");
+    if (!grunderwerb || !notar || !makler) return;
+
+    if (!grunderwerb.value) grunderwerb.value = K_DEFAULT_GRUNDERWERB_BW;
+    if (!notar.value) notar.value = K_DEFAULT_NOTAR;
+    if (!makler.value) makler.value = K_DEFAULT_MAKLER;
+}
+
+function initBesichtigungForm() {
+    const container = document.getElementById("b_check_container");
+    if (!container) return;
+    container.innerHTML = "";
+
+    besichtigungChecks.forEach(c => {
+        const div = document.createElement("div");
+        div.className = "check-card";
+        div.innerHTML = `
+            <h4 style="margin:0 0 8px 0;">${c.label}</h4>
+            <label>Bewertung:</label>
+            <select id="b_rate_${c.key}" onchange="berechneBesichtigungRisiko(); markiereUngespeichert();">
+                <option value="">Bitte wählen</option>
+                <option value="0">Gut</option>
+                <option value="${(c.weight * 0.5).toFixed(1)}">Mittel</option>
+                <option value="${c.weight}">Schlecht</option>
+            </select>
+            <label>Notizen:</label>
+            <textarea id="b_note_${c.key}" placeholder="Notizen zu ${c.label}" oninput="markiereUngespeichert()"></textarea>
+            <label>Reparaturkosten (€):</label>
+            <input id="b_cost_${c.key}" type="number" min="0" step="0.01" placeholder="z. B. 1500" oninput="berechneBesichtigungReparaturkosten(); berechneKosten(); markiereUngespeichert()">
+            <label>Foto:</label>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+              <button type="button" onclick="oeffneFotoAuswahl('b_img_${c.key}', 'kamera')">Kamera</button>
+              <button type="button" onclick="oeffneFotoAuswahl('b_img_${c.key}', 'datei')">Datei auswählen</button>
+            </div>
+            <input type="file" id="b_img_${c.key}_input_cam" accept="image/*" capture="environment" style="display:none" onchange="besichtigungFotoUpload(event, '${c.key}')">
+            <input type="file" id="b_img_${c.key}_input_file" accept="image/*" style="display:none" onchange="besichtigungFotoUpload(event, '${c.key}')">
+            <img id="b_img_${c.key}" style="width:100%; margin-top:10px; border-radius:10px;">
+        `;
+        container.appendChild(div);
+    });
+}
+
+function besichtigungFotoUpload(event, key) {
+    fotoUpload(event, `b_img_${key}`);
+    markiereUngespeichert();
+}
+
+function berechneBesichtigungRisiko() {
+    let total = 0;
+    besichtigungChecks.forEach(c => {
+        const val = Number(document.getElementById(`b_rate_${c.key}`).value || 0);
+        total += val;
+    });
+
+    const out = document.getElementById("b_risk_output");
+    if (!out) return;
+
+    if (total < 20) {
+        out.style.background = "#d4edda";
+        out.style.color = "#1f6f34";
+        out.innerHTML = `Sehr niedriges Risiko (${total.toFixed(1)}) – Kauf tendenziell empfehlenswert.`;
+    } else if (total < 40) {
+        out.style.background = "#fff3cd";
+        out.style.color = "#7a5a00";
+        out.innerHTML = `Mittleres Risiko (${total.toFixed(1)}) – Preisnachlass und Maßnahmen prüfen.`;
+    } else {
+        out.style.background = "#f8d7da";
+        out.style.color = "#8a1f2a";
+        out.innerHTML = `Hohes Risiko (${total.toFixed(1)}) – nur mit deutlichem Abschlag oder Sanierungsplan.`;
+    }
+}
+
+function berechneBesichtigungReparaturkosten() {
+    const summe = holeBesichtigungReparaturkostenSumme();
+    const out = document.getElementById("b_repair_sum_output");
+    if (out) {
+        out.innerHTML = `Summe Reparaturkosten: ${summe.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    }
+    const kr = document.getElementById("k_renovierung");
+    if (kr) {
+        kr.value = summe.toFixed(2);
+    }
+    const fi = document.getElementById("f_invest");
+    if (fi) {
+        fi.value = summe.toFixed(2);
+    }
+}
+
+function uebernehmeKaufpreisAusBierdeckel() {
+    const bdKaufpreis = document.getElementById("bd_kaufpreis").value || "";
+    document.getElementById("k_kaufpreis").value = bdKaufpreis;
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.bd_kaufpreis = bdKaufpreis;
+    window.objektDaten.k_kaufpreis = bdKaufpreis;
+    berechneNebenkostenProzent();
+    if ((hatNumerischenFeldwert("f_fremd_prozent_kp") || hatNumerischenFeldwert("f_eigen_prozent_kp")) &&
+        (Number(document.getElementById("f_gesamtkosten").value) || 0) > 0) {
+        aktualisiereKapitalNachGesamtkostenAenderung();
+    }
+    berechneSteuern();
+    markiereUngespeichert();
+}
+
+function berechneNebenkostenProzent() {
+    const kp = Number(document.getElementById("k_kaufpreis").value) || 0;
+    const grunderwerb = Number(document.getElementById("k_grunderwerb").value) || 0;
+    const notar = Number(document.getElementById("k_notar").value) || 0;
+    const makler = Number(document.getElementById("k_makler").value) || 0;
+    const nebenkosten = kp * ((grunderwerb + notar + makler) / 100);
+
+    document.getElementById("k_nebenkosten").value = nebenkosten ? nebenkosten.toFixed(2) : "";
+
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.k_grunderwerb = document.getElementById("k_grunderwerb").value || "";
+    window.objektDaten.k_notar = document.getElementById("k_notar").value || "";
+    window.objektDaten.k_makler = document.getElementById("k_makler").value || "";
+    window.objektDaten.k_nebenkosten = document.getElementById("k_nebenkosten").value || "";
+    markiereUngespeichert();
+}
+
+function holeGesamtkostenAusKosten() {
+    const kp = Number(document.getElementById("k_kaufpreis").value) || 0;
+    const nk = Number(document.getElementById("k_nebenkosten").value) || 0;
+    const ren = Number(document.getElementById("k_renovierung").value) || 0;
+    return kp + nk + ren;
+}
+
+function uebernehmeGesamtkostenAusKosten() {
+    berechneKosten();
+    const ges = holeGesamtkostenAusKosten();
+    document.getElementById("f_gesamtkosten").value = ges.toFixed(2);
+    aktualisiereKapitalNachGesamtkostenAenderung();
+}
+
+/** Kaufpreis aus Bierdeckel (Fallback: Kosten-Kaufpreis), Basis für %-Finanzierung */
+function holeKaufpreisFuerFinanzierung() {
+    const bd = Number(document.getElementById("bd_kaufpreis").value);
+    if (Number.isFinite(bd) && bd > 0) return bd;
+    return Number(document.getElementById("k_kaufpreis").value) || 0;
+}
+
+/** Gebäudeanteil und AfA-Abschreibung (Kaufpreis = Bierdeckel). Optional nurObjektDaten: nur window.objektDaten füllen, kein DOM (z. B. beim Speichern). */
+function berechneSteuern(opt) {
+    const nurObjektDaten = opt && opt.nurObjektDaten === true;
+    const kp = holeKaufpreisFuerFinanzierung();
+    const gEl = document.getElementById("st_gebaeude_prozent");
+    const aEl = document.getElementById("st_afa_prozent");
+    const sEl = document.getElementById("st_steuersatz_prozent");
+    const gPct = parseDeZahl(gEl ? gEl.value : "");
+    const afaPct = parseDeZahl(aEl ? aEl.value : "");
+    const steuerPct = parseDeZahl(sEl ? sEl.value : "");
+
+    let gebaeudeEUR = 0;
+    if (Number.isFinite(gPct) && kp > 0) {
+        gebaeudeEUR = kp * (gPct / 100);
+    }
+    let restPct = NaN;
+    let restEUR = 0;
+    if (Number.isFinite(gPct) && kp > 0) {
+        restPct = 100 - gPct;
+        restEUR = Math.max(0, kp - gebaeudeEUR);
+    }
+
+    const elKp = document.getElementById("st_kaufpreis_anzeige");
+    const elGeb = document.getElementById("st_gebaeude_betrag");
+    const elRest = document.getElementById("st_rest_anzeige");
+    const out = document.getElementById("st_output");
+
+    if (!nurObjektDaten) {
+        if (elKp) {
+            elKp.innerHTML = kp > 0
+                ? `<b>${kp.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b>`
+                : `<span style="opacity:0.85">Bitte Kaufpreis im Bereich Bierdeckel eintragen.</span>`;
+        }
+
+        if (elGeb) {
+            elGeb.innerHTML = (kp > 0 && Number.isFinite(gPct))
+                ? `<b>${gebaeudeEUR.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b>`
+                : "—";
+        }
+
+        if (elRest) {
+            if (kp > 0 && Number.isFinite(gPct)) {
+                if (gPct > 100) {
+                    elRest.innerHTML =
+                        `<span style="color:#8a1f2a"><b>Hinweis:</b> Gebäudeanteil über 100&nbsp;% – bitte korrigieren.</span>`;
+                } else {
+                    elRest.innerHTML =
+                        `<b>${restPct.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}&nbsp;%</b> · ` +
+                        `<b>${restEUR.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b>` +
+                        ` <small>(AfA bezieht sich nur auf den Gebäudewert, nicht auf den Rest)</small>`;
+                }
+            } else {
+                elRest.innerHTML = "—";
+            }
+        }
+    }
+
+    const afaJahr = (Number.isFinite(afaPct) && afaPct > 0 && gebaeudeEUR >= 0)
+        ? gebaeudeEUR * (afaPct / 100)
+        : 0;
+    const afaMonat = afaJahr / 12;
+    const steuereffektMonat =
+        Number.isFinite(afaPct) && afaPct > 0 && kp > 0 && Number.isFinite(gPct) &&
+        Number.isFinite(steuerPct) && steuerPct > 0
+            ? afaMonat * (steuerPct / 100)
+            : 0;
+
+    let html = "";
+    if (!kp) {
+        html = "<p><b>Abschreibung:</b> Bitte zuerst den Kaufpreis im Bierdeckel eintragen.</p>";
+    } else if (!Number.isFinite(gPct)) {
+        html = "<p><b>Abschreibung:</b> Bitte den Gebäudeanteil in % eingeben.</p>";
+    } else if (!Number.isFinite(afaPct) || afaPct <= 0) {
+        html = `<p><b>Abschreibung:</b> Bitte die AfA in % p.a. eingeben (auf den Gebäudeanteil <b>${gebaeudeEUR.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b>; der Rest am Kaufpreis bleibt außerhalb der AfA).</p>`;
+    } else {
+        const restTeil =
+            Number.isFinite(restPct) && gPct <= 100
+                ? ` Rest: <b>${restEUR.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b> (${restPct.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}&nbsp;%).`
+                : "";
+        const steuerZeile =
+            Number.isFinite(steuerPct) && steuerPct > 0
+                ? `<p><b>Steuereinsparung/Monat (Ansatz):</b> ${steuereffektMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € ` +
+                  `<small>(Abschreibung/Monat × ${steuerPct.toLocaleString("de-DE")}&nbsp;% / 100)</small></p>`
+                : `<p><small><b>Hinweis:</b> Persönlichen Steuersatz eintragen, damit im Bereich Finanzierung der <b>Cashflow nach Steuern</b> den AfA-Vorteil berücksichtigt.</small></p>`;
+        html =
+            `<p><b>Abschreibung pro Jahr:</b> ${afaJahr.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €<br>` +
+            `<b>Abschreibung pro Monat:</b> ${afaMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</p>` +
+            steuerZeile +
+            `<small>AfA ${afaPct.toLocaleString("de-DE")} % p.a. nur auf Gebäudewert (${gPct.toLocaleString("de-DE")} % vom Kaufpreis = ${gebaeudeEUR.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €).${restTeil}</small>`;
+    }
+    if (!nurObjektDaten && out) out.innerHTML = html;
+
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.st_kaufpreis_anzeige = kp > 0 ? kp.toFixed(2) : "";
+    window.objektDaten.st_gebaeude_betrag =
+        kp > 0 && Number.isFinite(gPct) ? gebaeudeEUR.toFixed(2) : "";
+    window.objektDaten.st_rest_prozent =
+        kp > 0 && Number.isFinite(gPct) && gPct <= 100 ? (100 - gPct).toFixed(2) : "";
+    window.objektDaten.st_rest_betrag =
+        kp > 0 && Number.isFinite(gPct) && gPct <= 100 ? Math.max(0, kp - gebaeudeEUR).toFixed(2) : "";
+    window.objektDaten.st_gebaeude_prozent = gEl ? gEl.value || "" : "";
+    window.objektDaten.st_afa_prozent = aEl ? aEl.value || "" : "";
+    window.objektDaten.st_steuersatz_prozent = sEl ? sEl.value || "" : "";
+    window.objektDaten.st_steuereffekt_monat =
+        Number.isFinite(afaPct) && afaPct > 0 && kp > 0 && Number.isFinite(gPct) &&
+        Number.isFinite(steuerPct) && steuerPct > 0
+            ? steuereffektMonat.toFixed(2)
+            : "";
+    window.objektDaten.st_abschreibung_jahr = Number.isFinite(afaPct) && afaPct > 0 && kp > 0 && Number.isFinite(gPct)
+        ? afaJahr.toFixed(2)
+        : "";
+    window.objektDaten.st_abschreibung_monat = Number.isFinite(afaPct) && afaPct > 0 && kp > 0 && Number.isFinite(gPct)
+        ? afaMonat.toFixed(2)
+        : "";
+}
+
+/**
+ * Monatlicher Steuervorteil für „Cashflow nach Steuern“: Abschreibung/Monat × Steuersatz/100
+ * (Werte aus Reiter Steuern; vorher berechneSteuern() ausführen).
+ */
+function holeSteuerAnsatzProMonatAusSteuernTab() {
+    berechneSteuern();
+    const rawE = window.objektDaten && window.objektDaten.st_steuereffekt_monat;
+    const n = rawE === "" || rawE == null ? NaN : Number(String(rawE).replace(",", "."));
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+/** Ampel-Empfehlung ausschließlich anhand Cashflow nach Steuern (€/Monat). */
+function empfehlungTextFuerCashflowNachSteuer(cfNach) {
+    const x = cfNach.toFixed(2);
+    if (cfNach > 50) {
+        return "🟢 Sehr guter Cashflow nach Steuern (" + x + " €/Monat) – Objekt trägt sich und erwirtschaftet Überschuss.";
+    }
+    if (cfNach >= 0) {
+        return "🟡 Cashflow nach Steuern (" + x + " €/Monat) neutral – Objekt trägt sich gerade so.";
+    }
+    if (cfNach > -100) {
+        return "🟠 Leicht negativer Cashflow nach Steuern (" + x + " €/Monat) – Objekt kostet etwas, aber im Rahmen.";
+    }
+    return "🔴 Stark negativer Cashflow nach Steuern (" + x + " €/Monat) – Objekt verursacht hohe monatliche Kosten.";
+}
+
+function hatNumerischenFeldwert(id) {
+    const el = document.getElementById(id);
+    if (!el) return false;
+    const t = String(el.value).trim();
+    if (t === "") return false;
+    return Number.isFinite(Number(t));
+}
+
+/** Nach Änderung der Gesamtkosten: Kapital aus %-Feldern (Basis Kaufpreis BD) oder klassisch aus Euro */
+function aktualisiereKapitalNachGesamtkostenAenderung() {
+    const kp = holeKaufpreisFuerFinanzierung();
+    if (hatNumerischenFeldwert("f_fremd_prozent_kp") && kp > 0) {
+        kapitalAusFremdProzentKaufpreis();
+        return;
+    }
+    if (hatNumerischenFeldwert("f_eigen_prozent_kp") && kp > 0) {
+        kapitalAusEigenProzentKaufpreis();
+        return;
+    }
+    berechneKapitalAnteile("fremd");
+}
+
+/** Fremdkapital = Kaufpreis × %; Eigenkapital = Gesamtkosten − Fremdkapital */
+function kapitalAusFremdProzentKaufpreis() {
+    const kp = holeKaufpreisFuerFinanzierung();
+    const ges = Number(document.getElementById("f_gesamtkosten").value) || 0;
+    const pf = Number(document.getElementById("f_fremd_prozent_kp").value);
+    if (!Number.isFinite(pf)) return;
+    if (kp <= 0) {
+        alert("Bitte zuerst den Kaufpreis im Bereich Bierdeckel eintragen.");
+        return;
+    }
+    const fremd = kp * (pf / 100);
+    const eigen = ges - fremd;
+    document.getElementById("f_fremdkapital").value = fremd.toFixed(2);
+    document.getElementById("f_eigenkapital").value = eigen.toFixed(2);
+    document.getElementById("f_darlehen").value = fremd.toFixed(2);
+    document.getElementById("f_eigen_prozent_kp").value = ((eigen / kp) * 100).toFixed(2);
+    aktualisiereKapitalAusgabeUndSpeicher();
+}
+
+/** Eigenkapital = Kaufpreis × % (auch > 100 % möglich); Fremdkapital = max(0, Gesamtkosten − Eigenkapital) */
+function kapitalAusEigenProzentKaufpreis() {
+    const kp = holeKaufpreisFuerFinanzierung();
+    const ges = Number(document.getElementById("f_gesamtkosten").value) || 0;
+    const pe = Number(document.getElementById("f_eigen_prozent_kp").value);
+    if (!Number.isFinite(pe)) return;
+    if (kp <= 0) {
+        alert("Bitte zuerst den Kaufpreis im Bereich Bierdeckel eintragen.");
+        return;
+    }
+    const eigen = kp * (pe / 100);
+    const fremd = Math.max(0, ges - eigen);
+    document.getElementById("f_eigenkapital").value = eigen.toFixed(2);
+    document.getElementById("f_fremdkapital").value = fremd.toFixed(2);
+    document.getElementById("f_darlehen").value = fremd.toFixed(2);
+    document.getElementById("f_fremd_prozent_kp").value = ((fremd / kp) * 100).toFixed(2);
+    aktualisiereKapitalAusgabeUndSpeicher();
+}
+
+function syncKapitalProzentFelderAusEuroAmKp() {
+    const kp = holeKaufpreisFuerFinanzierung();
+    if (kp <= 0) return;
+    const eigen = Number(document.getElementById("f_eigenkapital").value) || 0;
+    const fremd = Number(document.getElementById("f_fremdkapital").value) || 0;
+    const ep = document.getElementById("f_eigen_prozent_kp");
+    const fp = document.getElementById("f_fremd_prozent_kp");
+    if (ep) ep.value = ((eigen / kp) * 100).toFixed(2);
+    if (fp) fp.value = ((fremd / kp) * 100).toFixed(2);
+}
+
+function aktualisiereKapitalAusgabeUndSpeicher() {
+    const ges = Number(document.getElementById("f_gesamtkosten").value) || 0;
+    const eigen = Number(document.getElementById("f_eigenkapital").value) || 0;
+    const fremd = Number(document.getElementById("f_fremdkapital").value) || 0;
+    const kp = holeKaufpreisFuerFinanzierung();
+    const eigenProzentGes = ges > 0 ? (eigen / ges) * 100 : 0;
+    const fremdProzentGes = ges > 0 ? (fremd / ges) * 100 : 0;
+    const eigenProzentKp = kp > 0 ? (eigen / kp) * 100 : 0;
+    const fremdProzentKp = kp > 0 ? (fremd / kp) * 100 : 0;
+
+    document.getElementById("f_kapital_output").innerHTML =
+        `<b>Eigenkapital:</b> ${eigen.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € ` +
+        `(${eigenProzentGes.toFixed(2)} % von Gesamtkosten, ${eigenProzentKp.toFixed(2)} % vom Kaufpreis Bierdeckel)<br>` +
+        `<b>Fremdkapital:</b> ${fremd.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € ` +
+        `(${fremdProzentGes.toFixed(2)} % von Gesamtkosten, ${fremdProzentKp.toFixed(2)} % vom Kaufpreis Bierdeckel)`;
+
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.f_gesamtkosten = document.getElementById("f_gesamtkosten").value || "";
+    window.objektDaten.f_fremd_prozent_kp = document.getElementById("f_fremd_prozent_kp").value || "";
+    window.objektDaten.f_eigen_prozent_kp = document.getElementById("f_eigen_prozent_kp").value || "";
+    window.objektDaten.f_eigenkapital = document.getElementById("f_eigenkapital").value || "";
+    window.objektDaten.f_fremdkapital = document.getElementById("f_fremdkapital").value || "";
+    window.objektDaten.f_eigenkapital_prozent = eigenProzentGes.toFixed(2);
+    window.objektDaten.f_fremdkapital_prozent = fremdProzentGes.toFixed(2);
+    markiereUngespeichert();
+}
+
+function berechneKapitalAnteile(source) {
+    const ges = Number(document.getElementById("f_gesamtkosten").value) || 0;
+    let eigen = Number(document.getElementById("f_eigenkapital").value) || 0;
+    let fremd = Number(document.getElementById("f_fremdkapital").value) || 0;
+
+    if (ges > 0) {
+        if (source === "eigen") {
+            fremd = Math.max(ges - eigen, 0);
+            document.getElementById("f_fremdkapital").value = fremd.toFixed(2);
+            document.getElementById("f_darlehen").value = fremd.toFixed(2);
+        } else {
+            eigen = Math.max(ges - fremd, 0);
+            document.getElementById("f_eigenkapital").value = eigen.toFixed(2);
+            document.getElementById("f_darlehen").value = fremd.toFixed(2);
+        }
+    }
+
+    syncKapitalProzentFelderAusEuroAmKp();
+    eigen = Number(document.getElementById("f_eigenkapital").value) || 0;
+    fremd = Number(document.getElementById("f_fremdkapital").value) || 0;
+    aktualisiereKapitalAusgabeUndSpeicher();
+}
+
+function holeBesichtigungReparaturkostenSumme() {
+    let summe = 0;
+    besichtigungChecks.forEach(c => {
+        const wert = Number(document.getElementById(`b_cost_${c.key}`).value || 0);
+        summe += wert;
+    });
+    return summe;
+}
+
+function objektDateiName(id) {
+    return `${id}${OBJEKT_EXT}`;
+}
+
+function istObjektDateiname(name) {
+    return name.startsWith("objekt_") && (name.endsWith(OBJEKT_EXT) || name.endsWith(".json"));
+}
+
+function idAusObjektDateiname(name) {
+    if (name.endsWith(OBJEKT_EXT)) return name.slice(0, -OBJEKT_EXT.length);
+    if (name.endsWith(".json")) return name.slice(0, -".json".length);
+    return name;
+}
+
+async function getObjektLeseFileHandle(id) {
+    try {
+        return await icloudHandle.getFileHandle(objektDateiName(id));
+    } catch (e) {
+        return await icloudHandle.getFileHandle(`${id}.json`);
+    }
+}
+
+/* -------------------------------------------------------
+   STARTSCREEN LADEN
+------------------------------------------------------- */
+async function ladeStartscreen() {
+    const container = document.getElementById("kachelContainer");
+    container.innerHTML = "";
+
+    // Wenn noch kein iCloud-Ordner ausgewählt wurde → nichts anzeigen
+    if (!icloudHandle) {
+        container.innerHTML = "<p>Bitte zuerst den iCloud-Ordner auswählen.</p>";
+        return;
+    }
+
+    const eintraege = [];
+    for await (const entry of icloudHandle.values()) {
+        if (entry.kind === "file" && istObjektDateiname(entry.name)) eintraege.push(entry);
+    }
+
+    const besteProId = new Map();
+    for (const entry of eintraege) {
+        const id = idAusObjektDateiname(entry.name);
+        const prev = besteProId.get(id);
+        if (!prev) {
+            besteProId.set(id, entry);
+            continue;
+        }
+        const prevImmo = prev.name.endsWith(OBJEKT_EXT);
+        const curImmo = entry.name.endsWith(OBJEKT_EXT);
+        if (curImmo && !prevImmo) besteProId.set(id, entry);
+    }
+
+    for (const entry of besteProId.values()) {
+        const id = idAusObjektDateiname(entry.name);
+        const file = await entry.getFile();
+        const text = await file.text();
+        const obj = JSON.parse(text);
+
+        const div = document.createElement("div");
+        div.className = "kachel";
+
+        if (obj.foto) {
+            div.style.backgroundImage = `url('${obj.foto}')`;
+        } else {
+            div.style.backgroundColor = "#ccc";
+        }
+
+        div.onclick = () => objektOeffnen(id);
+
+        const overlay = document.createElement("div");
+        overlay.className = "kachel-overlay";
+        overlay.innerHTML = `
+            <b>${obj.adresse || "Unbenannt"}</b><br>
+            ${obj.flaeche || "?"} m² | Rendite ${obj.rendite || "?"} %
+        `;
+
+        div.appendChild(overlay);
+        container.appendChild(div);
+    }
+}
+
+/* -------------------------------------------------------
+   ORDNER WAEHLEN
+------------------------------------------------------- */
+async function ordnerWaehlen() {
+    try {
+        // Ordnerauswahl-Dialog öffnen
+        icloudHandle = await window.showDirectoryPicker();
+
+        // Berechtigung anfragen
+        const perm = await icloudHandle.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+            alert("Zugriff auf den iCloud-Ordner wurde nicht erlaubt.");
+            setzeOrdnerStatus("nicht verbunden (Berechtigung verweigert)", "#a66a00");
+            return;
+        }
+
+        await speichereGemerktenOrdner(icloudHandle);
+        setzeOrdnerStatus("verbunden", "#2e7d32");
+
+        // Startbildschirm mit Dateien aus diesem Ordner aufbauen
+        await ladeStartscreen();
+    } catch (e) {
+        console.error(e);
+        alert("Ordnerauswahl nicht möglich. Läuft die App über einen Webserver?");
+    }
+}
+
+/* -------------------------------------------------------
+   OBJEKT SPEICHERN (Master-Version)
+------------------------------------------------------- */
+async function objektSpeichern() {
+    try {
+        if (!icloudHandle) {
+            alert("Bitte zuerst den iCloud-Ordner auswählen.");
+            return;
+        }
+
+        if (!aktuellesObjekt) {
+            alert("Kein Objekt ausgewählt.");
+            return;
+        }
+
+        let diskObj = {};
+        try {
+            const fhRead = await getObjektLeseFileHandle(aktuellesObjekt);
+            const diskFile = await fhRead.getFile();
+            diskObj = JSON.parse(await diskFile.text());
+        } catch (e) {
+            /* z. B. Datei existiert noch nicht */
+        }
+
+        const mem = window.objektDaten && typeof window.objektDaten === "object" ? window.objektDaten : {};
+        const obj = { ...diskObj, ...mem };
+        window.objektDaten = obj;
+
+        /* -----------------------------
+           STAMMDATEN
+        ----------------------------- */
+        obj.id = aktuellesObjekt;
+        obj.adresse = document.getElementById("sd_adresse").value || "";
+        obj.flaeche = document.getElementById("sd_flaeche").value || "";
+        obj.makler = document.getElementById("sd_makler").value || "";
+        obj.telefon = document.getElementById("sd_telefon").value || "";
+        obj.email = document.getElementById("sd_email").value || "";
+        obj.notizen = document.getElementById("sd_notizen").value || "";
+        obj.foto = document.getElementById("stammdatenFoto").src || "";
+
+        /* -----------------------------
+           BIERDECKEL
+        ----------------------------- */
+        obj.b_notizen = document.getElementById("b_notizen").value || "";
+        obj.b_foto = document.getElementById("b_foto").src || "";
+        obj.b_checks = besichtigungChecks.map(c => ({
+            key: c.key,
+            label: c.label,
+            bewertung: document.getElementById(`b_rate_${c.key}`).value || "",
+            notiz: document.getElementById(`b_note_${c.key}`).value || "",
+            reparaturkosten: document.getElementById(`b_cost_${c.key}`).value || "",
+            foto: document.getElementById(`b_img_${c.key}`).src || ""
+        }));
+        obj.b_risikoText = document.getElementById("b_risk_output").innerText || "";
+        obj.b_reparaturGesamt = document.getElementById("b_repair_sum_output").innerText || "";
+        obj.bd_kaufpreis = document.getElementById("bd_kaufpreis").value || "";
+        obj.bd_miete = document.getElementById("bd_miete").value || "";
+        obj.bd_marktmiete = document.getElementById("bd_marktmiete").value || "";
+        obj.bd_output_html = document.getElementById("bd_output").innerHTML || "";
+
+        // Falls Berechnungen vorher gemacht wurden, bleiben sie erhalten:
+        obj.rendite = obj.rendite || "";
+        obj.preisProQm = obj.preisProQm || "";
+        obj.mieteProQm = obj.mieteProQm || "";
+        obj.potRendite = obj.potRendite || "";
+        obj.untervermietung = obj.untervermietung || "";
+        obj.empfehlung = obj.empfehlung || "";
+
+        /* -----------------------------
+           KOSTEN
+        ----------------------------- */
+        obj.k_kaufpreis = obj.bd_kaufpreis || document.getElementById("k_kaufpreis").value || "";
+        obj.k_grunderwerb = document.getElementById("k_grunderwerb").value || "";
+        obj.k_notar = document.getElementById("k_notar").value || "";
+        obj.k_makler = document.getElementById("k_makler").value || "";
+        obj.k_nebenkosten = document.getElementById("k_nebenkosten").value || "";
+        obj.k_renovierung = document.getElementById("k_renovierung").value || "";
+        obj.k_output_html = document.getElementById("k_output").innerHTML || "";
+
+        obj.st_gebaeude_prozent = document.getElementById("st_gebaeude_prozent").value || "";
+        obj.st_afa_prozent = document.getElementById("st_afa_prozent").value || "";
+        obj.st_steuersatz_prozent = document.getElementById("st_steuersatz_prozent").value || "";
+        const steuernTabAktiv = document.getElementById("steuern") && document.getElementById("steuern").classList.contains("active");
+        berechneSteuern(steuernTabAktiv ? undefined : { nurObjektDaten: true });
+
+        /* -----------------------------
+           FINANZIERUNG
+        ----------------------------- */
+        obj.f_darlehen = document.getElementById("f_darlehen").value || "";
+        obj.f_gesamtkosten = document.getElementById("f_gesamtkosten").value || "";
+        obj.f_fremd_prozent_kp = document.getElementById("f_fremd_prozent_kp").value || "";
+        obj.f_eigen_prozent_kp = document.getElementById("f_eigen_prozent_kp").value || "";
+        obj.f_eigenkapital = document.getElementById("f_eigenkapital").value || "";
+        obj.f_fremdkapital = document.getElementById("f_fremdkapital").value || "";
+        obj.f_zins = document.getElementById("f_zins").value || "";
+        obj.f_tilgung = document.getElementById("f_tilgung").value || "";
+        obj.f_rate_bank_angebot = document.getElementById("f_rate_bank_angebot").value || "";
+        obj.f_invest = document.getElementById("f_invest").value || "";
+        obj.f_miete = document.getElementById("f_miete").value || "";
+        obj.f_kosten = document.getElementById("f_kosten").value || "";
+
+        obj.f_output_html = document.getElementById("f_output").innerHTML || "";
+        obj.f_cashflow_output_html = document.getElementById("f_cashflow_output").innerHTML || "";
+        obj.f_kaufpreis_output_html = document.getElementById("f_kaufpreis_output").innerHTML || "";
+
+        // Cashflow-Werte bleiben erhalten, wenn vorher berechnet:
+        obj.cashflow = obj.cashflow || "";
+        obj.breakEven = obj.breakEven || "";
+        obj.cashflowEmpfehlung = obj.cashflowEmpfehlung || "";
+        obj.rateMonat = obj.rateMonat || "";
+        obj.rateJahr = obj.rateJahr || "";
+
+        // Max-Kaufpreis-Werte bleiben erhalten:
+        obj.maxKaufpreis = obj.maxKaufpreis || "";
+        obj.kaufpreisEmpfehlung = obj.kaufpreisEmpfehlung || "";
+
+        /* -----------------------------
+           DOKUMENTE
+        ----------------------------- */
+        obj.dokumente = obj.dokumente || [];
+
+        /* -----------------------------
+           ERGEBNIS (Export-Zusammenfassung)
+        ----------------------------- */
+        const eOut = document.getElementById("e_output");
+        obj.e_output_text = eOut ? (eOut.innerText || "") : "";
+
+        /* -----------------------------
+           JSON SPEICHERN
+        ----------------------------- */
+        const fileHandle = await icloudHandle.getFileHandle(objektDateiName(aktuellesObjekt), { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify(obj, null, 2));
+        await writable.close();
+
+        // Nach dem ersten Speichern verwenden wir ausschließlich .immo.
+        // Legacy-.json-Dateien lassen wir bewusst liegen, damit kein zusätzlicher
+        // Dateisystem-Event (Delete) ein Live-Reload triggert.
+        aktuellesObjektQuelle = "immo";
+
+        markiereGespeichert();
+
+        alert("Objekt erfolgreich gespeichert.");
+
+    } catch (e) {
+        console.error(e);
+        alert("Fehler beim Speichern.");
+    }
+}
+
+/* -------------------------------------------------------
+   NEUES OBJEKT
+------------------------------------------------------- */
+async function neuesObjekt() {
+    if (!icloudHandle) {
+        alert("Bitte zuerst den iCloud-Ordner auswählen.");
+        return;
+    }
+
+    const id = "objekt_" + Date.now();
+    aktuellesObjekt = id;
+
+    // Leeres Objekt erzeugen
+    const leer = {
+        id,
+        adresse: "",
+        flaeche: "",
+        makler: "",
+        telefon: "",
+        email: "",
+        notizen: "",
+        foto: "",
+        risiko: "",
+        rendite: "",
+        b_notizen: "",
+        b_foto: "",
+        b_checks: [],
+        b_risikoText: "",
+        b_reparaturGesamt: "",
+        bd_kaufpreis: "",
+        bd_miete: "",
+        bd_marktmiete: "",
+        bd_output_html: "",
+        k_kaufpreis: "",
+        k_grunderwerb: K_DEFAULT_GRUNDERWERB_BW,
+        k_notar: K_DEFAULT_NOTAR,
+        k_makler: K_DEFAULT_MAKLER,
+        k_nebenkosten: "",
+        k_renovierung: "",
+        k_output_html: "",
+        st_gebaeude_prozent: "",
+        st_afa_prozent: "",
+        st_steuersatz_prozent: "",
+        st_steuereffekt_monat: "",
+        st_rest_prozent: "",
+        st_rest_betrag: "",
+        f_darlehen: "",
+        f_gesamtkosten: "",
+        f_fremd_prozent_kp: "",
+        f_eigen_prozent_kp: "",
+        f_eigenkapital: "",
+        f_fremdkapital: "",
+        f_zins: "",
+        f_tilgung: "",
+        f_rate_bank_angebot: "",
+        f_invest: "",
+        f_miete: "",
+        f_kosten: "",
+        f_output_html: "",
+        f_cashflow_output_html: "",
+        f_kaufpreis_output_html: "",
+        rateMonat: "",
+        rateJahr: "",
+        cashflowNachSteuer: "",
+        steuerAnsatzMonatCashflow: "",
+        e_output_text: "",
+        dokumente: []
+    };
+
+    // Datei direkt in iCloud anlegen
+    const fileHandle = await icloudHandle.getFileHandle(objektDateiName(id), { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(JSON.stringify(leer, null, 2));
+    await writable.close();
+
+    // Objekt sofort öffnen
+    await objektOeffnen(id);
+}
+
+/* -------------------------------------------------------
+   OBJEKT ÖFFNEN
+------------------------------------------------------- */
+async function objektOeffnen(id) {
+    aktuellesObjekt = id;
+    merkeAktuellesObjekt(id);
+
+    let fileHandle;
+    try {
+        fileHandle = await icloudHandle.getFileHandle(objektDateiName(id));
+        aktuellesObjektQuelle = "immo";
+    } catch (e) {
+        fileHandle = await icloudHandle.getFileHandle(`${id}.json`);
+        aktuellesObjektQuelle = "json";
+    }
+
+    const file = await fileHandle.getFile();
+    const text = await file.text();
+    const obj = JSON.parse(text);
+
+    // Startscreen ausblenden
+    document.getElementById("startscreen").style.display = "none";
+    document.getElementById("objektView").style.display = "block";
+
+    // Felder füllen
+    document.getElementById("sd_adresse").value = obj.adresse || "";
+    document.getElementById("sd_flaeche").value = obj.flaeche || "";
+    document.getElementById("sd_makler").value = obj.makler || "";
+    document.getElementById("sd_telefon").value = obj.telefon || "";
+    document.getElementById("sd_email").value = obj.email || "";
+    document.getElementById("sd_notizen").value = obj.notizen || "";
+    document.getElementById("stammdatenFoto").src = obj.foto || "";
+
+    document.getElementById("b_notizen").value = obj.b_notizen || "";
+    document.getElementById("b_foto").src = obj.b_foto || "";
+    besichtigungChecks.forEach(c => {
+        const eintrag = (obj.b_checks || []).find(x => x.key === c.key) || {};
+        document.getElementById(`b_rate_${c.key}`).value = eintrag.bewertung || "";
+        document.getElementById(`b_note_${c.key}`).value = eintrag.notiz || "";
+        document.getElementById(`b_cost_${c.key}`).value = eintrag.reparaturkosten || "";
+        document.getElementById(`b_img_${c.key}`).src = eintrag.foto || "";
+    });
+    berechneBesichtigungRisiko();
+    berechneBesichtigungReparaturkosten();
+
+    document.getElementById("k_kaufpreis").value = obj.k_kaufpreis || "";
+    document.getElementById("k_grunderwerb").value = obj.k_grunderwerb || "";
+    document.getElementById("k_notar").value = obj.k_notar || "";
+    document.getElementById("k_makler").value = obj.k_makler || "";
+    setzeKostenStandardwerteWennLeer();
+    document.getElementById("k_nebenkosten").value = obj.k_nebenkosten || "";
+    berechneNebenkostenProzent();
+
+    document.getElementById("f_darlehen").value = obj.f_darlehen || "";
+    document.getElementById("f_gesamtkosten").value = obj.f_gesamtkosten || "";
+    document.getElementById("f_fremd_prozent_kp").value = obj.f_fremd_prozent_kp || "";
+    document.getElementById("f_eigen_prozent_kp").value = obj.f_eigen_prozent_kp || "";
+    document.getElementById("f_eigenkapital").value = obj.f_eigenkapital || "";
+    document.getElementById("f_fremdkapital").value = obj.f_fremdkapital || "";
+    document.getElementById("f_zins").value = obj.f_zins || "";
+    document.getElementById("f_tilgung").value = obj.f_tilgung || "";
+    document.getElementById("f_rate_bank_angebot").value = obj.f_rate_bank_angebot || "";
+    document.getElementById("f_miete").value = obj.f_miete || "";
+    document.getElementById("f_kosten").value = obj.f_kosten || "";
+
+    document.getElementById("bd_kaufpreis").value = obj.bd_kaufpreis || "";
+    document.getElementById("bd_miete").value = obj.bd_miete || "";
+    document.getElementById("bd_marktmiete").value = obj.bd_marktmiete || "";
+    document.getElementById("st_gebaeude_prozent").value = obj.st_gebaeude_prozent || "";
+    document.getElementById("st_afa_prozent").value = obj.st_afa_prozent || "";
+    document.getElementById("st_steuersatz_prozent").value = obj.st_steuersatz_prozent || "";
+    stelleBierdeckelAusgabeWiederHer(obj);
+    uebernehmeKaufpreisAusBierdeckel();
+    stelleKostenAusgabeWiederHer(obj);
+    if (!document.getElementById("f_gesamtkosten").value) {
+        uebernehmeGesamtkostenAusKosten();
+    } else {
+        aktualisiereKapitalNachGesamtkostenAenderung();
+    }
+
+    window.objektDaten = obj;
+    window.objektDaten.f_invest = document.getElementById("f_invest").value || "";
+    berechneSteuern();
+    stelleFinanzierungAusgabenWiederHer(window.objektDaten);
+    markiereGespeichert();
+
+    if (obj.dokumente && Array.isArray(obj.dokumente)) {
+        window.objektDaten.dokumente = obj.dokumente;
+    } else {
+        window.objektDaten.dokumente = [];
+    }
+    dokumentListeAktualisieren();
+
+    const eOutEl = document.getElementById("e_output");
+    if (eOutEl) {
+        schreibeExportTextInErgebnis(obj.e_output_text || "");
+    }
+}
+
+/* -------------------------------------------------------
+   ZURÜCK ZUM START
+------------------------------------------------------- */
+function zurueck() {
+    document.getElementById("objektView").style.display = "none";
+    document.getElementById("startscreen").style.display = "block";
+    loescheGemerktesObjekt();
+    ladeStartscreen();
+}
+
+/* -------------------------------------------------------
+   ALLE LÖSCHEN (iCloud-Version)
+------------------------------------------------------- */
+async function alleLoeschen() {
+    if (!icloudHandle) {
+        alert("Kein iCloud-Ordner ausgewählt.");
+        return;
+    }
+
+    if (!confirm("Alle Objekte löschen?")) return;
+
+    // Alle Dateien im Ordner durchgehen
+    for await (const entry of icloudHandle.values()) {
+        if (entry.kind === "file" && entry.name.startsWith("objekt_")) {
+            await icloudHandle.removeEntry(entry.name);
+        }
+    }
+
+    ladeStartscreen();
+}
+
+/* -------------------------------------------------------
+   TAB-WECHSEL
+------------------------------------------------------- */
+function tabWechsel(id) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+
+    // aktiven Tab markieren
+    // hier nicht auf globales event verlassen, sondern das Element über id suchen
+    const tabMap = {
+        stammdaten: 0,
+        bierdeckel: 1,
+        besichtigung: 2,
+        kosten: 3,
+        steuern: 4,
+        finanzierung: 5,
+        ergebnis: 6
+    };
+    const index = tabMap[id];
+    if (index !== undefined) {
+        document.querySelectorAll(".tab")[index].classList.add("active");
+    }
+
+    document.getElementById(id).classList.add("active");
+    merkeAktivenTab(id);
+    document.getElementById("tabTitle").innerText =
+        "Aktiver Bereich: " + id.charAt(0).toUpperCase() + id.slice(1);
+
+    if (id === "finanzierung" && window.objektDaten) {
+        stelleFinanzierungAusgabenWiederHer(window.objektDaten);
+    }
+    if (id === "steuern") {
+        berechneSteuern();
+    }
+}
+
+/* -------------------------------------------------------
+   FOTO-UPLOAD MIT KOMPRESSION (1600px, 70%)
+   Zwei versteckte Inputs pro Bild: _input_cam (capture) / _input_file (Galerie/Datei)
+------------------------------------------------------- */
+function oeffneFotoAuswahl(imgId, modus) {
+    const suffix = modus === "kamera" ? "_input_cam" : "_input_file";
+    const el = document.getElementById(imgId + suffix);
+    if (!el) return;
+    el.value = "";
+    el.click();
+}
+
+function fotoUpload(event, imgId) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.createElement("canvas");
+            const max = 1600;
+            let w = img.width;
+            let h = img.height;
+
+            if (w > h && w > max) {
+                h *= max / w;
+                w = max;
+            } else if (h > max) {
+                w *= max / h;
+                h = max;
+            }
+
+            canvas.width = w;
+            canvas.height = h;
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const compressed = canvas.toDataURL("image/jpeg", 0.7);
+            document.getElementById(imgId).src = compressed;
+            input.value = "";
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+/* -------------------------------------------------------
+   BIERDECKEL: Ausgabe wiederherstellen (nach Speichern/Laden)
+------------------------------------------------------- */
+function baueBierdeckelAusgabeAusObjekt(obj) {
+    if (!obj || obj.rendite === undefined || obj.rendite === null || obj.rendite === "") return "";
+
+    const rendite = obj.rendite;
+    const preisProQm = obj.preisProQm || "";
+    const mieteProQm = obj.mieteProQm || "";
+
+    let html = `
+        <b>Aktuelle Rendite:</b> ${rendite} %<br>
+        <b>Kaufpreis pro m²:</b> ${preisProQm} €<br>
+        <b>Miete pro m²:</b> ${mieteProQm} €
+    `;
+
+    const potRendite = obj.potRendite;
+    if (potRendite !== undefined && potRendite !== null && potRendite !== "") {
+        const flaeche = Number(obj.flaeche);
+        const marktmiete = Number(obj.bd_marktmiete);
+        let potMieteStr = "?";
+        if (marktmiete && flaeche) {
+            potMieteStr = (marktmiete * flaeche).toFixed(2);
+        }
+
+        let mieterhoehungHinweis = "";
+        if (obj.untervermietung !== undefined && obj.untervermietung !== null && obj.untervermietung !== "") {
+            const uv = Number(obj.untervermietung);
+            if (uv > 25 || uv > 10) {
+                mieterhoehungHinweis = "Prüfe wann die letzte Mieterhöhung stattgefunden hat.";
+            }
+        }
+
+        html += `
+            <br><br><b>Potentielle Monatsmiete:</b> ${potMieteStr} €<br>
+            <b>Potentielle Rendite:</b> ${potRendite} %<br>
+            <b>Untervermietung:</b> ${obj.untervermietung != null ? obj.untervermietung : ""} %<br><br>
+            <b>Empfehlung:</b><br>${obj.empfehlung || ""}
+            ${mieterhoehungHinweis ? `<br><br><b>Hinweis:</b><br>${mieterhoehungHinweis}` : ""}
+        `;
+    }
+
+    return html;
+}
+
+function stelleBierdeckelAusgabeWiederHer(obj) {
+    const el = document.getElementById("bd_output");
+    if (!el) return;
+    if (obj.bd_output_html) {
+        el.innerHTML = obj.bd_output_html;
+    } else {
+        el.innerHTML = baueBierdeckelAusgabeAusObjekt(obj);
+    }
+}
+
+/* -------------------------------------------------------
+   BIERDECKEL (iCloud-Version)
+------------------------------------------------------- */
+function berechneBierdeckel() {
+    if (!window.objektDaten) window.objektDaten = {};
+
+    const kp = Number(document.getElementById("bd_kaufpreis").value);
+    const miete = Number(document.getElementById("bd_miete").value);
+    const marktmiete = Number(document.getElementById("bd_marktmiete").value);
+
+    const flaeche = Number(window.objektDaten.flaeche);
+
+    if (!kp || !miete || !flaeche) {
+        alert("Bitte Kaufpreis, Miete und Wohnfläche eingeben.");
+        return;
+    }
+
+    // Aktuelle Rendite
+    const rendite = (miete * 12 / kp * 100).toFixed(2);
+
+    // Preis pro m²
+    const preisProQm = (kp / flaeche).toFixed(2);
+    const mieteProQm = (miete / flaeche).toFixed(2);
+
+    // Potentielle Rendite
+    let potRendite = null;
+    let potMiete = null;
+    let untervermietung = null;
+
+    if (marktmiete) {
+        potMiete = marktmiete * flaeche;
+        potRendite = (potMiete * 12 / kp * 100).toFixed(2);
+        untervermietung = ((potMiete - miete) / potMiete * 100).toFixed(1);
+    }
+
+    // Empfehlung
+    let empfehlung = "";
+    let mieterhoehungHinweis = "";
+
+    if (untervermietung !== null) {
+        const uv = Number(untervermietung);
+
+        if (uv > 25) {
+            empfehlung = "🔴 Stark untervermietet – sehr hohes Mietsteigerungspotential.";
+            mieterhoehungHinweis = "Prüfe wann die letzte Mieterhöhung stattgefunden hat.";
+        } else if (uv > 10) {
+            empfehlung = "🟡 Moderat untervermietet – Mietsteigerungspotential vorhanden.";
+            mieterhoehungHinweis = "Prüfe wann die letzte Mieterhöhung stattgefunden hat.";
+        } else if (uv >= 0) {
+            empfehlung = "🟢 Marktgerechte Vermietung – kaum Steigerungspotential.";
+        } else {
+            empfehlung = "🟣 Über Marktniveau vermietet – Vorsicht bei zukünftigen Anpassungen.";
+        }
+    }
+
+    // Ausgabe
+    let html = `
+        <b>Aktuelle Rendite:</b> ${rendite} %<br>
+        <b>Kaufpreis pro m²:</b> ${preisProQm} €<br>
+        <b>Miete pro m²:</b> ${mieteProQm} €
+    `;
+
+    if (potRendite) {
+        html += `
+            <br><br><b>Potentielle Monatsmiete:</b> ${potMiete.toFixed(2)} €<br>
+            <b>Potentielle Rendite:</b> ${potRendite} %<br>
+            <b>Untervermietung:</b> ${untervermietung} %<br><br>
+            <b>Empfehlung:</b><br>${empfehlung}
+            ${mieterhoehungHinweis ? `<br><br><b>Hinweis:</b><br>${mieterhoehungHinweis}` : ""}
+        `;
+    }
+
+    document.getElementById("bd_output").innerHTML = html;
+
+    // Werte im Objekt speichern
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.bd_output_html = html;
+    window.objektDaten.rendite = rendite;
+    window.objektDaten.preisProQm = preisProQm;
+    window.objektDaten.mieteProQm = mieteProQm;
+    window.objektDaten.potRendite = potRendite;
+    window.objektDaten.untervermietung = untervermietung;
+    window.objektDaten.empfehlung = empfehlung;
+    window.objektDaten.bd_kaufpreis = document.getElementById("bd_kaufpreis").value || "";
+    window.objektDaten.bd_miete = document.getElementById("bd_miete").value || "";
+    window.objektDaten.bd_marktmiete = document.getElementById("bd_marktmiete").value || "";
+    markiereUngespeichert();
+
+    // Kein automatisches Dateischreiben hier (verhindert Live-Reload).
+    // Persistenz erfolgt nur über "Objekt speichern".
+}
+
+
+function baueKostenAusgabeAusObjekt(obj) {
+    if (!obj) return "";
+    const kp = Number(obj.k_kaufpreis) || 0;
+    const nk = Number(obj.k_nebenkosten) || 0;
+    const ren = Number(obj.k_renovierung) || 0;
+    const ges = kp + nk + ren;
+    return `<b>Gesamtkosten:</b> ${ges.toLocaleString()} €`;
+}
+
+function stelleKostenAusgabeWiederHer(obj) {
+    const el = document.getElementById("k_output");
+    if (!el) return;
+    if (obj.k_output_html) {
+        el.innerHTML = obj.k_output_html;
+    } else {
+        el.innerHTML = baueKostenAusgabeAusObjekt(obj);
+    }
+}
+
+/* -------------------------------------------------------
+   KOSTEN
+------------------------------------------------------- */
+function berechneKosten() {
+    berechneNebenkostenProzent();
+    const kp = Number(document.getElementById("k_kaufpreis").value) || 0;
+    const nk = Number(document.getElementById("k_nebenkosten").value) || 0;
+    const ren = Number(document.getElementById("k_renovierung").value) || 0;
+
+    const ges = kp + nk + ren;
+
+    const kHtml = `<b>Gesamtkosten:</b> ${ges.toLocaleString()} €`;
+    document.getElementById("k_output").innerHTML = kHtml;
+    const fGes = document.getElementById("f_gesamtkosten");
+    if (fGes) {
+        fGes.value = ges.toFixed(2);
+        aktualisiereKapitalNachGesamtkostenAenderung();
+    }
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.k_kaufpreis = document.getElementById("k_kaufpreis").value || "";
+    window.objektDaten.k_grunderwerb = document.getElementById("k_grunderwerb").value || "";
+    window.objektDaten.k_notar = document.getElementById("k_notar").value || "";
+    window.objektDaten.k_makler = document.getElementById("k_makler").value || "";
+    window.objektDaten.k_nebenkosten = document.getElementById("k_nebenkosten").value || "";
+    window.objektDaten.k_renovierung = document.getElementById("k_renovierung").value || "";
+    window.objektDaten.k_output_html = kHtml;
+    markiereUngespeichert();
+
+    // Kein automatisches Dateischreiben (wie Bierdeckel); Persistenz über „Objekt speichern“.
+}
+
+/* -------------------------------------------------------
+   FINANZIERUNG / DARLEHEN (Monatsrate, Cashflow)
+   Zins- und Tilgungssatz p.a. in %, Nominalzins, Tilgung als % p.a. des Darlehens (übliche Bank-Näherung).
+------------------------------------------------------- */
+function parseDeZahl(v) {
+    if (v === undefined || v === null) return NaN;
+    let s = String(v).trim().replace(/\s/g, "");
+    if (s === "") return NaN;
+    const hatKomma = s.includes(",");
+    const hatPunkt = s.includes(".");
+    if (hatKomma && hatPunkt) {
+        if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
+            s = s.replace(/\./g, "").replace(",", ".");
+        } else {
+            s = s.replace(/,/g, "");
+        }
+    } else if (hatKomma) {
+        s = s.replace(",", ".");
+    }
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+}
+
+/** Kaufmännisch auf Cent runden (Summe Zins+Tilgung wie in vielen Bankspielen) */
+function rundeEuroCent(euro) {
+    if (!Number.isFinite(euro)) return 0;
+    return Math.floor(euro * 100 + 0.5) / 100;
+}
+
+/**
+ * Monatliche Belastung: Darlehen × (Zins p.a. + Tilgung p.a.) / 12, danach Centrundung der Summe.
+ * Zins-/Tilgungsanteil in der Anzeige so aufgeteilt, dass Summe exakt der gerundeten Rate entspricht.
+ */
+function darlehensMonatsrateKomponenten(darlehenRaw, zinsProzentJhrRaw, tilgungProzentJhrRaw) {
+    const D = Number(darlehenRaw) || 0;
+    const zPct = parseDeZahl(zinsProzentJhrRaw);
+    const tPct = parseDeZahl(tilgungProzentJhrRaw);
+    const z = (Number.isFinite(zPct) ? zPct : 0) / 100;
+    const t = (Number.isFinite(tPct) ? tPct : 0) / 100;
+    const zinsMonatRaw = D * (z / 12);
+    const tilgMonatRaw = D * (t / 12);
+    const rateMonat = rundeEuroCent(zinsMonatRaw + tilgMonatRaw);
+    const tilgMonat = rundeEuroCent(tilgMonatRaw);
+    const zinsMonat = rundeEuroCent(rateMonat - tilgMonat);
+    return {
+        D,
+        zPct: Number.isFinite(zPct) ? zPct : 0,
+        tPct: Number.isFinite(tPct) ? tPct : 0,
+        z,
+        t,
+        zinsMonatRaw,
+        tilgMonatRaw,
+        zinsMonat,
+        tilgMonat,
+        rateMonat,
+        rateJahr: rateMonat * 12
+    };
+}
+
+/** Optional: Monatsrate aus Bankangebot (exakt), sonst gerundeter Rechenwert */
+function rateMonatFuerCashflowUndBreakEven(k) {
+    const el = document.getElementById("f_rate_bank_angebot");
+    const o = el ? parseDeZahl(el.value) : NaN;
+    if (Number.isFinite(o) && o > 0) {
+        return {
+            rateMonat: rundeEuroCent(o),
+            ausBank: true,
+            rechnerisch: k.rateMonat
+        };
+    }
+    return { rateMonat: k.rateMonat, ausBank: false, rechnerisch: k.rateMonat };
+}
+
+/** Wie bd_output_html: Finanzierungs-Ausgaben im Speicher halten (ohne Dateischreiben). */
+function merkeFinanzierungAusgabeHtml() {
+    if (!window.objektDaten) window.objektDaten = {};
+    const fo = document.getElementById("f_output");
+    const fc = document.getElementById("f_cashflow_output");
+    const fk = document.getElementById("f_kaufpreis_output");
+    if (fo) window.objektDaten.f_output_html = fo.innerHTML || "";
+    if (fc) window.objektDaten.f_cashflow_output_html = fc.innerHTML || "";
+    if (fk) window.objektDaten.f_kaufpreis_output_html = fk.innerHTML || "";
+}
+
+function stelleFinanzierungAusgabenWiederHer(o) {
+    if (!o) return;
+    const fo = document.getElementById("f_output");
+    const fc = document.getElementById("f_cashflow_output");
+    const fk = document.getElementById("f_kaufpreis_output");
+    if (fo && o.f_output_html) fo.innerHTML = o.f_output_html;
+    if (fc && o.f_cashflow_output_html) fc.innerHTML = o.f_cashflow_output_html;
+    if (fk && o.f_kaufpreis_output_html) fk.innerHTML = o.f_kaufpreis_output_html;
+}
+
+/* -------------------------------------------------------
+   FINANZIERUNG (vereinfachte Annuität)
+------------------------------------------------------- */
+function berechneFinanzierung() {
+    const invest = Number(document.getElementById("f_invest").value) || 0;
+    const k = darlehensMonatsrateKomponenten(
+        document.getElementById("f_darlehen").value,
+        document.getElementById("f_zins").value,
+        document.getElementById("f_tilgung").value
+    );
+
+    if (k.D <= 0 || (k.z <= 0 && k.t <= 0)) {
+        document.getElementById("f_output").innerHTML = "Bitte Darlehen, Zins und Tilgung eingeben.";
+        merkeFinanzierungAusgabeHtml();
+        markiereUngespeichert();
+        return;
+    }
+
+    const rm = rateMonatFuerCashflowUndBreakEven(k);
+    const rateEff = rm.rateMonat;
+    const jahrEff = rateEff * 12;
+
+    if (!window.objektDaten) window.objektDaten = {};
+    window.objektDaten.rateJahr = jahrEff.toFixed(2);
+    window.objektDaten.rateMonat = rateEff.toFixed(2);
+
+    let bankHinweis = "";
+    if (rm.ausBank) {
+        bankHinweis =
+            `<br><small><b>Verwendet:</b> Monatsrate laut Bank <b>${rateEff.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b> ` +
+            `(Rechenwert aus Zins/Tilgung: ${rm.rechnerisch.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €)</small>`;
+    }
+
+    document.getElementById("f_output").innerHTML =
+        `<b>Jahresrate (effektiv für Anzeige):</b> ${jahrEff.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €<br>` +
+        `<b>Monatsrate gesamt:</b> ${rateEff.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €<br>` +
+        `<small>Modell Zins/Monat: ${k.zinsMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € · ` +
+        `Tilgung/Monat: ${k.tilgMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € ` +
+        `(Summe gerundet: ${k.rateMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €)</small>` +
+        bankHinweis + `<br>` +
+        `<b>Investitionen (Info, Besichtigung):</b> ${invest.toLocaleString("de-DE")} €`;
+    window.objektDaten.f_rate_bank_angebot = document.getElementById("f_rate_bank_angebot").value || "";
+    merkeFinanzierungAusgabeHtml();
+    markiereUngespeichert();
+}
+
+/* -------------------------------------------------------
+   BERECHNE CASHFLOW (iCloud-Version)
+------------------------------------------------------- */
+function berechneCashflow() {
+    if (!window.objektDaten) window.objektDaten = {};
+
+    const miete = Number(document.getElementById("f_miete").value) || 0;
+    const kosten = Number(document.getElementById("f_kosten").value) || 0;
+
+    const k = darlehensMonatsrateKomponenten(
+        document.getElementById("f_darlehen").value,
+        document.getElementById("f_zins").value,
+        document.getElementById("f_tilgung").value
+    );
+
+    if (k.D <= 0 || (k.z <= 0 && k.t <= 0)) {
+        document.getElementById("f_cashflow_output").innerHTML =
+            "Bitte Darlehen, Zins und Tilgung eingeben.";
+        merkeFinanzierungAusgabeHtml();
+        markiereUngespeichert();
+        return;
+    }
+
+    const rm = rateMonatFuerCashflowUndBreakEven(k);
+    const rateMonat = rm.rateMonat;
+    const cashflowVorSteuer = miete - rateMonat - kosten;
+    const steuerAnsatzMonat = holeSteuerAnsatzProMonatAusSteuernTab();
+    const cashflowNachSteuer = cashflowVorSteuer + steuerAnsatzMonat;
+    const breakEven = rateMonat + kosten;
+
+    const afaMonatZahl = (() => {
+        const r = window.objektDaten && window.objektDaten.st_abschreibung_monat;
+        if (r === "" || r == null) return NaN;
+        return Number(String(r).replace(",", "."));
+    })();
+    const steuerSatzZahl = (() => {
+        const r = window.objektDaten && window.objektDaten.st_steuersatz_prozent;
+        if (r === "" || r == null) return NaN;
+        return Number(String(r).replace(",", "."));
+    })();
+
+    let steuerHinweis = "";
+    if (steuerAnsatzMonat > 0 && Number.isFinite(afaMonatZahl) && Number.isFinite(steuerSatzZahl)) {
+        steuerHinweis =
+            `<small>Steuervorteil/Monat: Abschreibung/Monat <b>${afaMonatZahl.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b> × Steuersatz <b>${steuerSatzZahl.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}&nbsp;%</b> / 100 = ` +
+            `<b>${steuerAnsatzMonat.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b></small><br>`;
+    } else if (Number.isFinite(afaMonatZahl) && afaMonatZahl > 0 && (!Number.isFinite(steuerSatzZahl) || steuerSatzZahl <= 0)) {
+        steuerHinweis =
+            `<small>AfA/Monat ist berechnet – bitte im Reiter <b>Steuern</b> den <b>persönlichen Steuersatz</b> eintragen, damit der Cashflow nach Steuern den Steuervorteil enthält.</small><br>`;
+    } else {
+        steuerHinweis =
+            `<small>Kein Steuervorteil/Monat (Reiter <b>Steuern</b>: Gebäudeanteil, AfA und Steuersatz) – „nach Steuern“ entspricht „vor Steuern“.</small><br>`;
+    }
+
+    let empfehlung = empfehlungTextFuerCashflowNachSteuer(cashflowNachSteuer);
+
+    const bankZeile = rm.ausBank
+        ? `<small>Verwendet: <b>Bankrate</b> ${rateMonat.toFixed(2)} € (Rechenrate ${rm.rechnerisch.toFixed(2)} €). Aufteilung Zins/Tilgung nur Modell:</small><br>` +
+          `<small>Zins/Monat: ${k.zinsMonat.toFixed(2)} € · Tilgung/Monat: ${k.tilgMonat.toFixed(2)} €</small><br>`
+        : `<small>Zins/Monat: ${k.zinsMonat.toFixed(2)} € · Tilgung/Monat: ${k.tilgMonat.toFixed(2)} €</small><br>`;
+
+    document.getElementById("f_cashflow_output").innerHTML = `
+        <b>Monatsrate gesamt:</b> ${rateMonat.toFixed(2)} €<br>
+        ${bankZeile}
+        <b>Nicht umlagefähige Kosten/Monat:</b> ${kosten.toFixed(2)} €<br>
+        <b>Cashflow vor Steuer:</b> ${cashflowVorSteuer.toFixed(2)} € <small>(Miete − Rate − Kosten)</small><br>
+        <b>Cashflow nach Steuern:</b> ${cashflowNachSteuer.toFixed(2)} € <small>(vor Steuern + Abschreibung/Monat × Steuersatz / 100)</small><br>
+        ${steuerHinweis}
+        <b>Break-Even-Miete:</b> ${breakEven.toFixed(2)} € <small>(Rate + Kosten)</small><br><br>
+        <b>Empfehlung:</b><br>${empfehlung}
+    `;
+
+    window.objektDaten.rateJahr = (rateMonat * 12).toFixed(2);
+    window.objektDaten.rateMonat = rateMonat.toFixed(2);
+    window.objektDaten.f_miete = document.getElementById("f_miete").value || "";
+    window.objektDaten.f_kosten = document.getElementById("f_kosten").value || "";
+    window.objektDaten.f_rate_bank_angebot = document.getElementById("f_rate_bank_angebot").value || "";
+    window.objektDaten.cashflow = cashflowVorSteuer.toFixed(2);
+    window.objektDaten.cashflowNachSteuer = cashflowNachSteuer.toFixed(2);
+    window.objektDaten.steuerAnsatzMonatCashflow = steuerAnsatzMonat > 0 ? steuerAnsatzMonat.toFixed(2) : "";
+    window.objektDaten.breakEven = breakEven.toFixed(2);
+    window.objektDaten.cashflowEmpfehlung = empfehlung;
+    merkeFinanzierungAusgabeHtml();
+    markiereUngespeichert();
+
+    // Kein automatisches Dateischreiben hier (verhindert Live-Reload).
+    // Persistenz erfolgt nur über "Objekt speichern".
+}
+
+/* -------------------------------------------------------
+   BERECHNE MAX. KAUFPREIS (iCloud-Version)
+------------------------------------------------------- */
+function berechneMaxKaufpreis() {
+    if (!window.objektDaten) window.objektDaten = {};
+
+    const miete = Number(document.getElementById("f_miete").value) || 0;
+    const kosten = Number(document.getElementById("f_kosten").value) || 0;
+
+    const k = darlehensMonatsrateKomponenten(
+        document.getElementById("f_darlehen").value,
+        document.getElementById("f_zins").value,
+        document.getElementById("f_tilgung").value
+    );
+
+    if (k.z <= 0 && k.t <= 0) {
+        document.getElementById("f_kaufpreis_output").innerHTML =
+            "Bitte Zins und Tilgung eingeben.";
+        merkeFinanzierungAusgabeHtml();
+        markiereUngespeichert();
+        return;
+    }
+
+    if (miete <= kosten) {
+        document.getElementById("f_kaufpreis_output").innerHTML =
+            "Bitte eine Kaltmiete eintragen, die höher ist als die nicht umlagefähigen Kosten pro Monat – sonst bleibt kein Raum für Zins und Tilgung.";
+        merkeFinanzierungAusgabeHtml();
+        markiereUngespeichert();
+        return;
+    }
+
+    const rm = rateMonatFuerCashflowUndBreakEven(k);
+    const rateMonat = rm.rateMonat;
+    const breakEven = rateMonat + kosten;
+    const sumRate = k.z + k.t;
+    let maxDarlehen;
+    if (rm.ausBank && k.D > 0 && rm.rateMonat > 0) {
+        maxDarlehen = ((miete - kosten) * k.D) / rm.rateMonat;
+    } else {
+        maxDarlehen = sumRate > 0 ? (miete - kosten) * 12 / sumRate : 0;
+    }
+    maxDarlehen = Math.max(0, maxDarlehen);
+    const maxKaufpreis = maxDarlehen;
+
+    const cashflowVorSteuer = miete - rateMonat - kosten;
+    const steuerAnsatzMonat = holeSteuerAnsatzProMonatAusSteuernTab();
+    const cashflowNachSteuer = cashflowVorSteuer + steuerAnsatzMonat;
+
+    const empfehlung =
+        empfehlungTextFuerCashflowNachSteuer(cashflowNachSteuer) +
+        `<br><small>Zusatzinfo: maximaler Kaufpreis (Näherung) ${maxKaufpreis.toFixed(0)} €, Darlehen ${k.D.toLocaleString("de-DE")} €.</small>`;
+
+    const bankHinweisMax = rm.ausBank
+        ? `<small>Max.-Darlehen skaliert mit Bankrate (Basis: Darlehen ${k.D.toLocaleString("de-DE")} €).</small><br>`
+        : "";
+
+    document.getElementById("f_kaufpreis_output").innerHTML = `
+        <b>Break-Even-Miete (bei aktuellem Darlehen):</b> ${breakEven.toFixed(2)} €<br>
+        <b>Maximaler Darlehensbetrag (bei Miete ${miete.toFixed(2)} €/Monat):</b> ${maxDarlehen.toFixed(0)} €<br>
+        <b>Maximaler Kaufpreis (Näherung):</b> ${maxKaufpreis.toFixed(0)} €<br>
+        ${bankHinweisMax}<br>
+        <b>Empfehlung:</b><br>${empfehlung}
+    `;
+
+    window.objektDaten.rateJahr = (rateMonat * 12).toFixed(2);
+    window.objektDaten.rateMonat = rateMonat.toFixed(2);
+    window.objektDaten.f_miete = document.getElementById("f_miete").value || "";
+    window.objektDaten.f_kosten = document.getElementById("f_kosten").value || "";
+    window.objektDaten.maxKaufpreis = maxKaufpreis.toFixed(0);
+    window.objektDaten.breakEven = breakEven.toFixed(2);
+    window.objektDaten.f_rate_bank_angebot = document.getElementById("f_rate_bank_angebot").value || "";
+    window.objektDaten.cashflow = cashflowVorSteuer.toFixed(2);
+    window.objektDaten.cashflowNachSteuer = cashflowNachSteuer.toFixed(2);
+    window.objektDaten.steuerAnsatzMonatCashflow = steuerAnsatzMonat > 0 ? steuerAnsatzMonat.toFixed(2) : "";
+    window.objektDaten.kaufpreisEmpfehlung = empfehlung;
+    merkeFinanzierungAusgabeHtml();
+    markiereUngespeichert();
+
+    // Kein automatisches Dateischreiben hier (verhindert Live-Reload).
+    // Persistenz erfolgt nur über "Objekt speichern".
+}
+
+/* -------------------------------------------------------
+   ERGEBNIS: Export-Text (ohne HTML aus Finanzierungs-Empfehlungen)
+------------------------------------------------------- */
+function htmlFragmentZuPlainText(html) {
+    if (html == null || String(html).trim() === "") return "";
+    const d = document.createElement("div");
+    d.innerHTML = String(html);
+    return (d.innerText || d.textContent || "").replace(/\r\n/g, "\n").trim();
+}
+
+/** Ältere gespeicherte Exporte, in denen noch Rohtags (<br>, <small>) stehen */
+function exportSpeicherstringZuLesbaremPlain(s) {
+    if (!s || !String(s).includes("<")) return s || "";
+    return String(s)
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/p>/gi, "\n")
+        .replace(/<p[^>]*>/gi, "")
+        .replace(/<\/small>/gi, "")
+        .replace(/<small[^>]*>/gi, "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+function schreibeExportTextInErgebnis(plainOderRohtext) {
+    const eo = document.getElementById("e_output");
+    if (!eo) return;
+    let t = plainOderRohtext == null ? "" : String(plainOderRohtext);
+    if (t.includes("<")) t = exportSpeicherstringZuLesbaremPlain(t);
+    eo.innerHTML = "";
+    const pre = document.createElement("pre");
+    pre.className = "export-ergebnis-pre";
+    pre.textContent = t;
+    eo.appendChild(pre);
+}
+
+function formatExportEuroBetrag(n) {
+    if (!Number.isFinite(n)) return "—";
+    return n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+}
+
+/** Monatsrate wie im Cashflow: Bankangebot oder Rechenwert aus Darlehen/Zins/Tilgung */
+function monatsrateAusFinanzierungObjekt(obj) {
+    const k = darlehensMonatsrateKomponenten(obj.f_darlehen, obj.f_zins, obj.f_tilgung);
+    const o = parseDeZahl(obj.f_rate_bank_angebot);
+    if (Number.isFinite(o) && o > 0) return rundeEuroCent(o);
+    return k.rateMonat;
+}
+
+/**
+ * Ein Horizont (10 / 20 / 30 Jahre): kum. CF mit Mietwachstum, Wert +2 %/a, Restschuld, Gewinn inkl. Eigenkapital-Abzug.
+ */
+function berechneLangfristHorizont(kp, m0, kosten, D, k, rateMonat, steuerM, eigenKapital, jahre) {
+    let kumCashflowNachSteuern = 0;
+    for (let jahr = 0; jahr < jahre; jahr++) {
+        const mieteImJahr = m0 * Math.pow(1.015, jahr);
+        kumCashflowNachSteuern += 12 * (mieteImJahr - rateMonat - kosten + steuerM);
+    }
+    kumCashflowNachSteuern = rundeEuroCent(kumCashflowNachSteuern);
+    const mieteImJahrN = m0 * Math.pow(1.015, jahre);
+    const cfNachSteuernMonat = mieteImJahrN - rateMonat - kosten + steuerM;
+    const wertNach = rundeEuroCent(kp * Math.pow(1.02, jahre));
+    const wertsteigerung = rundeEuroCent(wertNach - kp);
+    const restschuld = Math.max(0, rundeEuroCent(D - 12 * jahre * k.tilgMonat));
+    const gewinn = rundeEuroCent(kumCashflowNachSteuern + wertNach - restschuld - eigenKapital);
+    return {
+        jahre,
+        kumCashflowNachSteuern,
+        cfNachSteuernMonat,
+        wertNach,
+        wertsteigerung,
+        restschuld,
+        gewinn
+    };
+}
+
+function formatExportOutlookHorizontBlock(ueberschrift, h) {
+    return (
+        ueberschrift + "\n" +
+        "Cashflow nach Steuern im " + h.jahre + ". Jahr (Monat): " + formatExportEuroBetrag(h.cfNachSteuernMonat) + "\n" +
+        "Immobilienwert nach " + h.jahre + " Jahren: " + formatExportEuroBetrag(h.wertNach) + "\n" +
+        "Kumulierter Cashflow nach Steuern (" + h.jahre + " Jahre, Mietwachstum 1,5 % p.a.): " + formatExportEuroBetrag(h.kumCashflowNachSteuern) + "\n" +
+        "Wertsteigerung (Immobilienwert − Kaufpreis): " + formatExportEuroBetrag(h.wertsteigerung) + "\n" +
+        "Verbleibende Restschuld: " + formatExportEuroBetrag(h.restschuld) + "\n" +
+        "Gewinn (kumulierter CF + Immobilienwert − Restschuld − Eigenkapital): " + formatExportEuroBetrag(h.gewinn) + "\n"
+    );
+}
+
+/** Export: Langfrist 10 / 20 / 30 Jahre (Miete +1,5 %/a, Wert +2 %/a, Restschuld-Modell App, abzgl. Eigenkapital). */
+function baueExportAbschnittLangfristOutlook(obj) {
+    const kp = parseDeZahl(obj.bd_kaufpreis) || parseDeZahl(obj.k_kaufpreis) || parseDeZahl(obj.st_kaufpreis_anzeige) || 0;
+    const m0 = parseDeZahl(obj.f_miete);
+    const kosten = parseDeZahl(obj.f_kosten);
+    const D = parseDeZahl(obj.f_darlehen);
+    if (!Number.isFinite(kp) || kp <= 0 || !Number.isFinite(m0) || !Number.isFinite(kosten) || !Number.isFinite(D) || D <= 0) {
+        return (
+            "--- LANGFRIST-OUTLOOK (10 / 20 / 30 Jahre, Näherung) ---\n" +
+            "Hinweis: Bitte Kaufpreis im Bierdeckel, Kaltmiete und nicht umlagefähige Kosten/Monat sowie Darlehen in der Finanzierung eintragen."
+        );
+    }
+    const k = darlehensMonatsrateKomponenten(obj.f_darlehen, obj.f_zins, obj.f_tilgung);
+    if (k.D <= 0 || (k.z <= 0 && k.t <= 0)) {
+        return (
+            "--- LANGFRIST-OUTLOOK (10 / 20 / 30 Jahre, Näherung) ---\n" +
+            "Hinweis: Für die Restschuld-Berechnung Zins und Tilgung im Darlehen eintragen."
+        );
+    }
+    const rateMonat = monatsrateAusFinanzierungObjekt(obj);
+    const steuerM = parseDeZahl(obj.steuerAnsatzMonatCashflow) || parseDeZahl(obj.st_steuereffekt_monat) || 0;
+    const ekRaw = parseDeZahl(obj.f_eigenkapital);
+    const eigenKapital = Number.isFinite(ekRaw) ? Math.max(0, ekRaw) : 0;
+
+    const h10 = berechneLangfristHorizont(kp, m0, kosten, D, k, rateMonat, steuerM, eigenKapital, 10);
+    const h20 = berechneLangfristHorizont(kp, m0, kosten, D, k, rateMonat, steuerM, eigenKapital, 20);
+    const h30 = berechneLangfristHorizont(kp, m0, kosten, D, k, rateMonat, steuerM, eigenKapital, 30);
+
+    return (
+        "--- LANGFRIST-OUTLOOK (10 / 20 / 30 Jahre, Näherung, keine Steuer- oder Rechtsberatung) ---\n" +
+        "Annahmen: Miete +1,5 % p.a. (im N. Jahr: Startmiete × 1,015^N); Monatsrate und Kosten unverändert; Steuervorteil/Monat wie heute.\n" +
+        "Immobilienwert +2 % p.a. auf Kaufpreis Bierdeckel. Restschuld: Darlehen − (12×Jahre) × Tilgungsanteil/Monat (Modell dieser App).\n" +
+        "Gewinn = kumulierter CF mit Mietwachstum + Immobilienwert nach N Jahren − Restschuld − einmalig gezahltes Eigenkapital (aus Finanzierung).\n\n" +
+        "Eigenkapital (einmalig, für alle Horizonte abgezogen): " + formatExportEuroBetrag(eigenKapital) + "\n\n" +
+        formatExportOutlookHorizontBlock("— Nach 10 Jahren —", h10) + "\n" +
+        formatExportOutlookHorizontBlock("— Nach 20 Jahren —", h20) + "\n" +
+        formatExportOutlookHorizontBlock("— Nach 30 Jahren —", h30)
+    );
+}
+
+/* -------------------------------------------------------
+   ERGEBNIS / EXPORT (iCloud-Version)
+------------------------------------------------------- */
+async function exportieren() {
+    if (!window.objektDaten) return;
+
+    const obj = window.objektDaten;
+
+    const empfFin = [
+        htmlFragmentZuPlainText(obj.cashflowEmpfehlung),
+        htmlFragmentZuPlainText(obj.kaufpreisEmpfehlung)
+    ].filter(x => x.length > 0).join("\n\n");
+    const empfBd = htmlFragmentZuPlainText(obj.empfehlung || "");
+
+    const text =
+`Objekt: ${obj.adresse || ""}
+
+--- FINANZIERUNG ---
+Darlehen: ${obj.f_darlehen || "?"} €
+Zins: ${obj.f_zins || "?"} %
+Tilgung: ${obj.f_tilgung || "?"} %
+Monatsrate laut Bank (optional): ${obj.f_rate_bank_angebot || "—"} €
+Investitionen: ${obj.f_invest || "?"} €
+
+Monatsrate (verwendet): ${obj.rateMonat || "?"} €
+Cashflow vor Steuer: ${obj.cashflow || "?"} €
+Cashflow nach Steuern: ${obj.cashflowNachSteuer || obj.cashflow || "?"} €
+${obj.steuerAnsatzMonatCashflow ? `Steuervorteil/Monat (Abschreibung/Monat × Steuersatz / 100): ${obj.steuerAnsatzMonatCashflow} €` : ""}
+Break-Even-Miete: ${obj.breakEven || "?"} €
+Maximaler Kaufpreis: ${obj.maxKaufpreis || "?"} €
+
+Empfehlung:
+${empfFin}
+
+--- BIERDECKEL ---
+Rendite: ${obj.rendite || "?"} %
+Potentielle Rendite: ${obj.potRendite || "?"} %
+Untervermietung: ${obj.untervermietung || "?"} %
+Empfehlung: ${empfBd}
+
+--- STEUERN ---
+Kaufpreis (Anzeige): ${obj.st_kaufpreis_anzeige || obj.k_kaufpreis || obj.bd_kaufpreis || "—"} €
+Gebäudeanteil: ${obj.st_gebaeude_prozent || "—"} % → Gebäudewert: ${obj.st_gebaeude_betrag || "—"} €
+Rest (100 % − Gebäude): ${obj.st_rest_prozent || "—"} % → ${obj.st_rest_betrag || "—"} €
+AfA: ${obj.st_afa_prozent || "—"} %
+Persönlicher Steuersatz: ${obj.st_steuersatz_prozent || "—"} %
+Abschreibung: ${obj.st_abschreibung_jahr || "—"} €/Jahr · ${obj.st_abschreibung_monat || "—"} €/Monat
+Steuervorteil/Monat (Ansatz): ${obj.st_steuereffekt_monat || "—"} €
+
+${baueExportAbschnittLangfristOutlook(obj)}
+`;
+
+    schreibeExportTextInErgebnis(text);
+    if (window.objektDaten) window.objektDaten.e_output_text = text;
+
+    alert("Exporttext im Ergebnis-Bereich angezeigt – du kannst ihn jetzt kopieren.");
+}
+
+/* -------------------------------------------------------
+   DOKUMENTEN UPLOAD (iCloud-Version)
+------------------------------------------------------- */
+async function dokumentUpload(event) {
+    const files = event.target.files;
+    if (!files.length) return;
+
+    if (!window.objektDaten) window.objektDaten = {};
+    if (!window.objektDaten.dokumente) window.objektDaten.dokumente = [];
+
+    for (let file of files) {
+        const base64 = await fileToBase64(file);
+
+        window.objektDaten.dokumente.push({
+            name: file.name,
+            type: file.type,
+            data: base64
+        });
+    }
+
+    dokumentListeAktualisieren();
+
+    // Speichern in iCloud
+    const fileHandle = await icloudHandle.getFileHandle(objektDateiName(aktuellesObjekt), { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(JSON.stringify(window.objektDaten, null, 2));
+    await writable.close();
+}
+
+function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+/* -------------------------------------------------------
+   DOKUMENTENLISTE ANZEIGEN (iCloud-Version)
+------------------------------------------------------- */
+function dokumentListeAktualisieren() {
+    const container = document.getElementById("sd_docs_list");
+    container.innerHTML = "";
+
+    if (!window.objektDaten || !window.objektDaten.dokumente || window.objektDaten.dokumente.length === 0) {
+        container.innerHTML = "<i>Keine Dokumente gespeichert</i>";
+        return;
+    }
+
+    window.objektDaten.dokumente.forEach((doc, index) => {
+        const div = document.createElement("div");
+        div.style.marginBottom = "10px";
+
+        div.innerHTML = `
+            <b>${doc.name}</b><br>
+            <button type="button" onclick="dokumentDownload(${index})">Download</button>
+            <button type="button" onclick="dokumentLoeschen(${index})" style="background:#d9534f;">Löschen</button>
+        `;
+
+        container.appendChild(div);
+    });
+}
+
+/* -------------------------------------------------------
+   DOKUMENT HERUNTERLADEN (iCloud-Version)
+------------------------------------------------------- */
+function dokumentDownload(index) {
+    const doc = window.objektDaten.dokumente[index];
+
+    const a = document.createElement("a");
+    a.href = doc.data;
+    a.download = doc.name;
+    a.click();
+}
+
+/* -------------------------------------------------------
+   DOKUMENT LÖSCHEN (iCloud-Version)
+------------------------------------------------------- */
+async function dokumentLoeschen(index) {
+    window.objektDaten.dokumente.splice(index, 1);
+    dokumentListeAktualisieren();
+
+    // Speichern in iCloud
+    const fileHandle = await icloudHandle.getFileHandle(objektDateiName(aktuellesObjekt), { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(JSON.stringify(window.objektDaten, null, 2));
+    await writable.close();
+}
+
+(function () {
+    const h = location.hostname;
+    const el = document.getElementById("liveServerHinweis");
+    if (el && (h === "localhost" || h === "127.0.0.1")) {
+        el.style.display = "block";
+    }
+    initBesichtigungForm();
+    initOrdnerVomSpeicher();
+})();
+
+</script>
+
+</body>
+</html>
